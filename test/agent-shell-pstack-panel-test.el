@@ -702,6 +702,29 @@ check each load-bearing claim against the code, then write the explanation."
                                (insert-file-contents report)
                                (buffer-string)))))))
 
+(ert-deftest +agent-shell-pstack-panel-test-report-write-fails ()
+  "Settle a member whose report cannot be written and still deliver."
+  (+agent-shell-pstack-panel-test--with
+    (let ((json (replace-regexp-in-string
+                 ",{\"role\":\"risks\",\"agent\":\"claude-code\"}" ""
+                 +agent-shell-pstack-panel-test--how t t)))
+      (lead-event :kind 'turn-complete :session "s1"
+                  :text (+agent-shell-pstack-panel-test--message json))
+      (member-event "data-flow" :kind 'init-finished)
+      (cl-letf (((symbol-function '+agent-shell-pstack-panel--write-atomically)
+                 (lambda (file _text)
+                   (signal 'file-error (list "Writing" "No space left on device"
+                                             file)))))
+        (member-event "data-flow" :kind 'turn-complete :text "First"))
+      (lead-event :kind 'turn-complete :session "s1" :text "Thanks.")
+      (let ((followups (+agent-shell-pstack-panel-test--followups sent lead)))
+        (should (= 1 (length followups)))
+        (should (string-match-p "## data-flow (codex): done\n\
+Its report could not be written: .*No space left on device"
+                                (car followups)))
+        (should (string-match-p "\nFirst\n" (car followups)))
+        (should-not (string-match-p "Report:" (car followups)))))))
+
 (ert-deftest +agent-shell-pstack-panel-test-member-errors ()
   "Report members whose shell failed to start or ended early."
   (+agent-shell-pstack-panel-test--with
