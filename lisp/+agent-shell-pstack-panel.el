@@ -2238,7 +2238,17 @@ STOP-REASON comes with a turn that completed successfully."
     (setf (+agent-shell-pstack-panel-member-state member) state
           (+agent-shell-pstack-panel-member-text member) text
           (+agent-shell-pstack-panel-member-error member) error)
-    (+agent-shell-pstack-panel--write panel member stop-reason)
+    ;; A failed write must not strand the member: it is already settled,
+    ;; so nothing would stop its shell or advance the panel later.
+    (condition-case err
+        (+agent-shell-pstack-panel--write panel member stop-reason)
+      (file-error
+       (setf (+agent-shell-pstack-panel-member-error member)
+             (string-join
+              (delq nil (list error
+                              (format "Its report could not be written: %s"
+                                      (error-message-string err))))
+              "\n"))))
     ;; Killing a shell from its own event callback corrupts upstream state.
     (cond ((eq (+agent-shell-pstack-panel-member-kind member) 'candidate)
            (run-at-time 0 nil #'+agent-shell-pstack-panel--halt panel member))

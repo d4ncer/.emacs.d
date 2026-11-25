@@ -229,7 +229,9 @@ reports what it would change. A `subagent` the member ran as shows on its
 
 Emacs writes each report once to
 `var/pstack-panels/<panel-id>/<role>.md` under
-`+agent-shell-pstack-panel-directory`. A member still working at the timeout
+`+agent-shell-pstack-panel-directory`. When the write fails, say on a full
+disk, the member still settles, its text goes inline without a report path,
+and its section says why. A member still working at the timeout
 settles with its partial text. A member whose shell ends early settles with
 the reason. When every member has settled, Emacs prompts the lead with each
 member's agent, state, report path and report text, then the shape's triage
