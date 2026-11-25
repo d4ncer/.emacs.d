@@ -49,6 +49,15 @@
       (fill-region (point-min) (point-max)))
     (string-trim-right (buffer-string))))
 
+(defun +agent-shell-pstack-card--settings (member)
+  "Return \" (SETTING, ...)\" for MEMBER's requested settings, or \"\"."
+  (if-let* ((settings (seq-keep (lambda (setting)
+                                  (+agent-shell-pstack-panel--setting
+                                   member (car setting)))
+                                +agent-shell-pstack-panel--settings)))
+      (format " (%s)" (string-join settings ", "))
+    ""))
+
 (defun +agent-shell-pstack-card--text (request &optional panel expanded)
   "Return a card for parsed REQUEST and live PANEL, with brief EXPANDED.
 REQUEST may be a rejection string.  This function reads only its arguments."
@@ -78,9 +87,10 @@ REQUEST may be a rejection string.  This function reads only its arguments."
               (mapcar
                (lambda (member)
                  (+agent-shell-pstack-card--wrap
-                  (format "%s · %s · %s"
+                  (format "%s · %s%s · %s"
                           (+agent-shell-pstack-panel-member-role member)
                           (+agent-shell-pstack-panel-member-agent member)
+                          (+agent-shell-pstack-card--settings member)
                           (or (+agent-shell-pstack-panel-member-focus member)
                               "no focus specified")) 72))
                workers)

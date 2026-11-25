@@ -190,8 +190,10 @@ A runner refuses one that is not a tmpfs this user owns, mode 0700.")
   "One member a job asks for.
 KIND is `candidate' or `judge' for an arena, `delegate' for a delegate.
 Only the wire decoder turns a version-1 job's candidates and judge into
-these.  A status or report member is an observation instead."
-  role agent kind focus)
+these.  A status or report member is an observation instead.  MODEL,
+EFFORT and SUBAGENT, when set, are what its session should run on; see
+`+agent-shell-pstack-panel--settings'."
+  role agent kind focus model effort subagent)
 
 (defconst +agent-shell-arena-remote-wire-version 2
   "Version of the records this code writes, unless
@@ -221,11 +223,12 @@ BASE-SOURCE is `origin' when the host fetches BASE from its origin
 instead of a bundle, and BASE-REF then names the laptop's ref on origin
 that held it, for provenance only.  SIGN-INS lists how members' agents
 sign in where that is not the host's own login, each a
-`+agent-shell-arena-remote-sign-in'."
+`+agent-shell-arena-remote-sign-in'.  WORKER is the operator's rules
+every member's prompt opens with, or nil."
   id panel brief rubric timeout judge-timeout prefix base
   prerequisite sparse profile repository code deadline ready-file ready
   measure-egress (shape 'arena) members delegate base-source base-ref
-  sign-ins)
+  sign-ins worker)
 
 (cl-defstruct (+agent-shell-arena-remote-sign-in
                (:constructor +agent-shell-arena-remote--make-sign-in)
@@ -484,6 +487,7 @@ not saved."
   `((job +agent-shell-arena-remote-job +agent-shell-arena-remote--make-job
      (id "id" id) (panel "panel" id)
      (shape "shape" (enum arena delegate)) (brief "brief" text)
+     (worker "worker" (opt text))
      (rubric "rubric" (strings)) (timeout "timeout" natnum)
      (judge-timeout "judge_timeout" (opt natnum))
      (members "members" (list request-member))
@@ -507,7 +511,9 @@ not saved."
                     +agent-shell-arena-remote--make-request-member
                     (role "role" id) (agent "agent" agent)
                     (kind "kind" (enum candidate judge delegate))
-                    (focus "focus" (opt text)))
+                    (focus "focus" (opt text)) (model "model" (opt text))
+                    (effort "effort" (opt text))
+                    (subagent "subagent" (opt text)))
     (delegate-job +agent-shell-arena-remote-delegate-job
                   +agent-shell-arena-remote--make-delegate-job
                   (sandbox "sandbox" boolean)
@@ -2207,6 +2213,7 @@ user's identity, and its deadline is its timeout."
      :panel (+agent-shell-pstack-panel-id panel)
      :shape (+agent-shell-pstack-panel-shape panel)
      :brief (+agent-shell-pstack-panel-brief panel)
+     :worker (+agent-shell-pstack-panel-worker panel)
      :rubric (+agent-shell-pstack-panel-rubric panel)
      :timeout (+agent-shell-pstack-panel-timeout panel)
      :judge-timeout (+agent-shell-pstack-panel-judge-timeout panel)
@@ -2216,7 +2223,10 @@ user's identity, and its deadline is its timeout."
                 :role (+agent-shell-pstack-panel-member-role member)
                 :agent (+agent-shell-pstack-panel-member-agent member)
                 :kind (+agent-shell-pstack-panel-member-kind member)
-                :focus (+agent-shell-pstack-panel-member-focus member)))
+                :focus (+agent-shell-pstack-panel-member-focus member)
+                :model (+agent-shell-pstack-panel-member-model member)
+                :effort (+agent-shell-pstack-panel-member-effort member)
+                :subagent (+agent-shell-pstack-panel-member-subagent member)))
              (+agent-shell-pstack-panel-members panel))
      :delegate (when delegate
                  (+agent-shell-arena-remote--make-delegate-job
@@ -4616,6 +4626,7 @@ Its routing keys are cleared, so the panel can never submit itself."
      :identity (and delegate
                     (+agent-shell-arena-remote-delegate-job-identity delegate))
      :brief (+agent-shell-arena-remote-job-brief job)
+     :worker (+agent-shell-arena-remote-job-worker job)
      :timeout (+agent-shell-arena-remote-job-timeout job)
      :rubric (+agent-shell-arena-remote-job-rubric job)
      :judge-timeout (+agent-shell-arena-remote-job-judge-timeout job)
@@ -4633,6 +4644,10 @@ Its routing keys are cleared, so the panel can never submit itself."
              :agent (+agent-shell-arena-remote-request-member-agent member)
              :focus (+agent-shell-arena-remote-request-member-focus member)
              :kind (+agent-shell-arena-remote-request-member-kind member)
+             :model (+agent-shell-arena-remote-request-member-model member)
+             :effort (+agent-shell-arena-remote-request-member-effort member)
+             :subagent (+agent-shell-arena-remote-request-member-subagent
+                        member)
              :state 'pending))
           (+agent-shell-arena-remote-job-members job)))
 
@@ -5072,6 +5087,7 @@ whose delegate's writers were never shown to stop, never is; see
                                 (+agent-shell-arena-remote-delegate-job-identity
                                  delegate))
                  :brief (+agent-shell-arena-remote-job-brief job)
+                 :worker (+agent-shell-arena-remote-job-worker job)
                  :timeout (+agent-shell-arena-remote-job-timeout job)
                  :rubric (+agent-shell-arena-remote-job-rubric job)
                  :judge-timeout (+agent-shell-arena-remote-job-judge-timeout job)

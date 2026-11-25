@@ -4,7 +4,11 @@
 Cursor skill stack. This configuration does not port it. The skills stay in
 each agent, and `lisp/+agent-shell-pstack.el` adapts how agent-shell drives
 them. agent-shell is an ACP client above the harness, so it can add things a
-single-harness port cannot, while upstream text stays untouched.
+single-harness port cannot. The skills' own text stays untouched. Where a
+skill fans out, Emacs runs the fan-out instead, and each shape's contract and
+triage line restate that skill's rules for its members and lead. The shapes
+differ from upstream in places; see
+[Differences from upstream](#differences-from-upstream).
 
 ## Layers
 
@@ -12,7 +16,7 @@ single-harness port cannot, while upstream text stays untouched.
 |---|---|---|
 | 0. Skills in agents | Done | pstack installed in Claude Code and Codex |
 | 1. Sticky mode and guard | Done | `+agent-shell-pstack-mode`, `+agent-shell-pstack-guard-mode` |
-| 2. Cross-vendor panels | Done | `how`, `interrogate`, `why`, `swarm` and `reflect` members run as read-only sibling shells; `arena` candidates run in sandboxed worktrees, here or on a remote host |
+| 2. Cross-vendor panels | Done | `how`, `why`, `swarm` and `reflect` members run as read-only sibling shells; `interrogate` reviewers run in sandboxed worktrees here; `arena` candidates run in sandboxed worktrees, here or on a remote host |
 | 3. Views | Partial | Live panels and agent plans views; decision trail is planned |
 
 ## Layer 0: install the skills
@@ -60,7 +64,9 @@ shell for a configured agent. `lisp/+agent-shell-pstack-panel.el` holds the
 panels, and `+agent-shell-pstack-panel-mode` is global and enabled with
 agent-shell. It covers the `how`, `interrogate`, `why`, `swarm`, `reflect`,
 `arena` and `delegate` shapes in `+agent-shell-pstack-panel-shapes`. `how`,
-`interrogate`, `why`, `swarm` and `reflect` members only read. A `why` member searches
+`why`, `swarm` and `reflect` members only read. An `interrogate` reviewer
+proves its findings by running code, so each runs in a sandboxed worktree;
+see [Interrogate panels](#interrogate-panels). A `why` member searches
 one evidence source, such as git history, tickets, chat or docs, through its
 tools and MCP servers, and cites each item it finds. A `swarm` worker checks
 one slice of the brief and leads its report with PASS, ISSUES or BLOCKED.
@@ -88,9 +94,10 @@ Run `M-x +agent-shell-pstack-card-refresh` to render an existing conversation.
 
 A lead is a shell with `+agent-shell-pstack-mode` on. Its priming prompt
 carries the protocol, which names every agent in `agent-shell-agent-configs`
-that has a read-only mode and tells the lead to use panels in place of the
-`how`, `interrogate`, `why`, `swarm`, `reflect` and `arena` skills' own
-subagents. Every later prompt
+that has a read-only mode and tells the lead to request a panel whenever a
+skill calls for one, in place of any subagents the skill would start. Upstream
+`why` and `reflect` start no subagents and `how` starts one, so those shapes
+are fan-outs Emacs adds. Every later prompt
 adds one line that restates the rule and names
 `var/pstack-panels/PROTOCOL.md`, which Emacs rewrites with the current
 protocol, so a lead that compacted its context can reread it. The lead ends
@@ -108,6 +115,9 @@ its final message with a fenced block, then ends its turn:
 - `members` lists 1 to 4 members, or as many as a shape's `:max-members`
   allows: 8 for `why` and `swarm`, 3 for `reflect`. Each `role` matches `[a-z0-9-]+` and is
   unique. Each `agent` is one the protocol named. `focus` is optional.
+- A member may add `model`, `effort` and `subagent`, values its agent
+  offers such as `"opus"`, `"high"` and `"comment-sicko"`; see
+  [Models and effort](#models-and-effort).
 - `timeout` is 1 to 3600 seconds. It defaults to
   `+agent-shell-pstack-panel-default-timeout`, 900. When it runs out, a
   phase whose unsettled members still run a command, such as a test
@@ -131,6 +141,10 @@ follow-up opens by naming the interrupted call, which may not have finished. The
 panel id is the first 12 hex digits of the SHA-1 of the session id and the
 block, and Emacs ignores a block it has seen. A malformed block gets a prompt
 back that says why it was rejected.
+
+Emacs reads only the fields above. Any other key, in the request or a
+member, is ignored without a word, except that a delegate request refuses
+`rubric`, `judge` and `judge_timeout`.
 
 The request travels over ACP rather than through a file inbox. The lead needs
 no write permission, which plan modes often refuse, and its shell identifies
@@ -161,12 +175,55 @@ never asks Emacs about MCP calls, relying on the model to decline writes.
 Denying write tools by name in each agent's own permission settings, for
 members only, would close that gap; it is deferred.
 
-A member's prompt is the brief, its focus and the shape's contract. Its report
+A member's prompt opens with the operator's rules from pstack's
+`poteto-mode/worker.md`, as upstream asks of every agent's kickoff, then
+gives the brief, its focus and the shape's contract. Emacs takes the first
+of `+agent-shell-pstack-panel-worker-globs` that matches an installed
+`worker.md`, `~/.claude/skills` before the plugin cache, or
+takes `+agent-shell-pstack-panel-worker-file`, and inlines its text after
+the line `Read FILE before anything else.`, because a sandboxed or remote
+member cannot read the file. With no `worker.md` installed the prompt opens
+with the brief. Its report
 is the final text of its turn, after its last tool call. When Claude Code asks
 to leave plan mode with a plan longer than that text, the rejected plan is the
 report. A turn that ends `cancelled`, `refusal`, `max_tokens` or
 `max_turn_requests` settles the member as `error` with that reason, and so
 does an `error` event while the member's brief runs.
+
+### Models and effort
+
+pstack's `/setup-pstack` writes a model and effort per role, such as
+`arena runners: fable medium, opus medium, inherit-parent`. The lead reads
+that rule and picks each seat's agent, `model` and `effort` in its request:
+
+````
+```pstack-panel
+{"version":1,"shape":"interrogate","brief":"...","timeout":1200,
+ "members":[{"role":"fable","agent":"claude-code","model":"fable","effort":"medium"},
+            {"role":"opus","agent":"claude-code","model":"opus","effort":"medium"},
+            {"role":"parent","agent":"claude-code","model":"inherit","effort":"inherit"}]}
+```
+````
+
+Emacs applies them as ACP session config options when the member's session
+starts: `model` as the option of category `model` and `effort` as the one
+of category `thought_level`, after the agent config's own
+`:default-config-options`. The values are the agent's own, as its model
+picker shows them; `"inherit"` takes the lead's current value and needs the
+member to run the lead's agent. Without them a member runs on its agent's
+defaults. An agent may decline a value it does not offer, so once the
+session is up Emacs reads back what it runs on, and the follow-up gives each
+member a `Ran on:` line, naming what the agent offers when a requested value
+was not applied. The request card shows the requested values. A remote
+arena or delegate carries them in its job.
+
+`subagent` runs the member as a named agent definition, such as
+`comment-sicko` from `~/.claude/agents`. Emacs sets it as the option whose id
+is `agent`, which Claude Code advertises with every definition it found;
+Codex has none, so the follow-up says it was not applied. The member keeps
+its read-only mode or sandbox, so a definition that edits code only
+reports what it would change. A `subagent` the member ran as shows on its
+`Ran on:` line.
 
 ### Reports and the follow-up
 
@@ -241,13 +298,41 @@ A host's status and report carry each member's `failure_kind`.
 After editing pstack code, run `M-x +agent-shell-pstack-reload`. It reloads
 the already loaded libraries in dependency order and adopts changed option
 defaults when the current value still equals the old default. Other option
-values and enabled global minor modes are preserved. Panels and remote
+values and enabled global minor modes are preserved. Each `defvar-keymap`
+in those libraries is rebuilt in place, and the `use-package` forms in
+`modules/mod-ai.el` that configure them are evaluated again, so their
+bindings and settings apply too. Panels and remote
 records carry over to changed struct layouts slot by slot by name: new slots
 take their defaults, and records whose layout is unchanged keep their
 identity. If an unfinished panel holds a value in a slot the new code
 removes or renames, the command loads nothing and names the panels; retry
 after they finish. The summary names the libraries reloaded and options
 reset, and counts the panels carried over.
+
+### Interrogate panels
+
+Upstream interrogate keeps only the findings a run proves, so its
+reviewers need somewhere to run. An interrogate panel prepares like an
+arena: Emacs snapshots the lead's working tree, uncommitted changes
+included, gives each reviewer a detached worktree of it, checks logins
+and runs the profile's `:preflight`, then starts each reviewer in a
+sandbox rooted at its worktree, with the same reads refused as an
+arena candidate's. A reviewer may write tests and repro scripts there,
+and its contract asks for each finding's exact command, its output and
+the output the intent requires, leaving out anything it did not run.
+
+When every reviewer has stopped, Emacs captures each worktree as an arena
+does, then finishes: there is no rubric and no judge. The follow-up gives
+each reviewer's worktree, what it changed there against the base, and its
+findings, then tells the lead to rerun each command in that worktree, keep
+only the findings whose output shows a failure that breaks the intent, and
+report them without applying fixes. The worktrees stay until you clean the
+panel up with `x` in the panels view or `M-x
++agent-shell-pstack-arena-clean`.
+
+An interrogate panel needs what an arena needs: a sandbox backend, an
+agent in `+agent-shell-sandbox-agents` and a lead in a git repository. It
+always runs here, even when the repository's profile names a `:host`.
 
 ### Run an arena
 
@@ -276,12 +361,15 @@ The request adds three fields to the panel block:
 ```
 ````
 
-- `members` lists 1 to 4 candidates, each on an agent in
-  `+agent-shell-sandbox-agents`. The role `judge` is reserved.
+- `members` lists 2 to 4 candidates, each on an agent in
+  `+agent-shell-sandbox-agents`, so the judge has results to compare. The
+  roles `judge` and `base` are reserved.
 - `rubric` lists 3 to 6 criteria. Only the judge sees them.
-- `judge` is optional, on an agent in `+agent-shell-sandbox-agents`. By
-  default it is the first such agent whose identifier differs from the
-  lead's.
+- `judge` is optional, on an agent in `+agent-shell-sandbox-agents`, and
+  may name a `model` and `effort` as a member does. By default it is the
+  first such agent whose identifier differs from the lead's, or the first
+  such agent when the lead's is the only one. Either way it runs in a
+  session of its own, never a candidate's; Emacs does not check vendors.
 - `timeout` bounds the candidates, and `judge_timeout` bounds the judge,
   900 seconds by default.
 
@@ -454,10 +542,15 @@ absent.
 
 A profile with `:host` runs the whole arena on another machine, such as
 a Coder workspace. The candidates, their worktrees and the judge
-stay there. `:host` is `(coder . NAME)` for the workspace reached as `ssh
-coder.NAME`, `(ssh . HOST)` for a plain SSH host, or `(local .
-DIRECTORY)`, which runs the host's side as local processes and serves the
-tests. `:host-directory` names the repository's checkout on the host:
+stay there. `:host` is `(KIND . NAME)` for a kind registered in
+`+agent-shell-arena-remote-host-kinds`: `(coder . NAME)` for the
+workspace reached as `ssh coder.NAME`, `(ssh . HOST)` for a plain SSH
+host, `(local . DIRECTORY)`, which runs the host's side as local
+processes and serves the tests, or `(pod . SPEC)`, a Coder workspace
+created for one delegate and deleted after it. Kinds with `:create`, such
+as pods, are per job; Host kinds and Pods in
+`docs/PSTACK-REMOTE-PROTOCOL.md` list them and what each refuses.
+`:host-directory` names the repository's checkout on the host:
 
 ```elisp
 (add-to-list
@@ -515,8 +608,9 @@ The repository's profile decides where and how it runs, once, when the
 request arrives; see `+agent-shell-arena-git-delegate-options`. A profile
 with `:host` runs its delegates on that host, as its arenas do;
 `:delegate (:host local)` keeps them here. `:delegate (:sandbox t)`
-confines a delegate to its workspace, here or on the host, and Emacs
-makes its one commit; see below. The agent-supplied request never
+confines a delegate to its workspace, here or on a shared host, and Emacs
+makes its one commit; see below. A pod refuses a sandboxed delegate.
+The agent-supplied request never
 chooses any of this.
 
 The request names exactly one member and no rubric or judge:
@@ -654,10 +748,14 @@ moved meanwhile is left alone.
 
 #### On a remote host
 
-A delegate whose profile names a `:host` runs there in a worktree of the
-host's checkout, on `pstack/delegate/<panel-id>` at the same snapshot of
-the lead's working tree a local worktree gets, which reaches the host in
-the job's base bundle. The job travels as an
+A delegate whose profile names a shared `:host` runs there in a worktree
+of the host's checkout, on `pstack/delegate/<panel-id>` at the same
+snapshot of the lead's working tree a local worktree gets, which reaches
+the host in the job's base bundle. A pod, a host made for one job, works
+differently: it starts from the lead's `HEAD`, which must already be on
+`origin`, so your uncommitted changes stay behind, and it refuses arenas
+and sandboxed delegates; see Pods in `docs/PSTACK-REMOTE-PROTOCOL.md`.
+The job travels as an
 arena's does, through the same submit, poll, fetch and clean calls; see
 `docs/AGENT-SHELL-PSTACK-ARENA-REMOTE.md`. The host's readiness file must
 list the capability `"delegate":1`.
@@ -922,9 +1020,8 @@ matching marker still gets its commit. When the writers cannot be shown
 to have stopped, the work stays, nothing is committed, and the host's
 repository lock stays quarantined until someone looks.
 
-Roles map to agent configs rather than model slugs; record that fork with its
-reason. `lisp/+agent-shell-drive.el` holds the session start, delivery and
-event watching.
+`lisp/+agent-shell-drive.el` holds the session start, delivery and event
+watching.
 
 ## Layer 3: views
 
@@ -1055,6 +1152,31 @@ option you chose, unless the shell's plan entries say more. codex-acp
 streams the plan as `plan_update` only to a client that declares
 `clientCapabilities.plan`. acp.el does not, so the plan also arrives as
 ordinary message text, and declaring it would change every Codex shell.
+
+## Differences from upstream
+
+These are deliberate, measured against pstack 0.15.48:
+
+- `how` may have up to four members, and its lead writes the explanation
+  from their reports; upstream starts one explainer and presents its
+  output lightly edited.
+- `why` and `reflect` fan out to members; upstream has the lead do the
+  work itself. Each member brings another agent's view, which upstream's
+  lead alone cannot.
+- `swarm` workers only read, with no race or best-of selection, and at
+  most eight.
+- An arena takes at most four candidates.
+- The arena judge's vendor is not checked, by the operator's decision
+  (2026-11-25); do not add a check. Upstream wants a judge from another
+  model family than the lead's. What matters here is that the judge is
+  never the agent that wrote the code, and it is not: it always runs in a
+  fresh read-only session of its own. It prefers an agent other than the
+  lead's and may run the lead's when no other can. Give it a different
+  `model` to vary the family.
+- A refused or failed turn is continued in the same shell, not handed to a
+  fresh agent, so the member keeps the work it had done.
+- Members keep their MCP servers; see
+  [Keep members read-only](#keep-members-read-only).
 
 ## Non-goals
 

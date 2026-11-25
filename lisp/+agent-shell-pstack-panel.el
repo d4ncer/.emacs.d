@@ -67,6 +67,51 @@ extended, `+agent-shell-pstack-panel--extension' at a time, up to this."
 (defconst +agent-shell-pstack-panel-max-members 4
   "Most members a panel may have, unless its shape names its own limit.")
 
+(defcustom +agent-shell-pstack-panel-worker-globs
+  '("~/.claude/skills/poteto-mode/worker.md"
+    "~/.codex/skills/poteto-mode/worker.md"
+    "~/.agents/skills/poteto-mode/worker.md"
+    "~/.claude/plugins/cache/*/pstack/*/skills/poteto-mode/worker.md")
+  "Wildcards where `+agent-shell-pstack-panel-find-worker-file' looks.
+The first that matches a file wins."
+  :type '(repeat string))
+
+(defun +agent-shell-pstack-panel-find-worker-file ()
+  "Return the installed pstack poteto-mode worker.md, or nil.
+It takes the first of `+agent-shell-pstack-panel-worker-globs' that
+matches, and of its matches the newest."
+  (seq-some (lambda (glob)
+              (car (sort (file-expand-wildcards (expand-file-name glob))
+                         :key (lambda (file)
+                                (file-attribute-modification-time
+                                 (file-attributes file)))
+                         :lessp (lambda (a b) (time-less-p b a)))))
+            +agent-shell-pstack-panel-worker-globs))
+
+(defcustom +agent-shell-pstack-panel-worker-file
+  #'+agent-shell-pstack-panel-find-worker-file
+  "pstack's poteto-mode worker.md, or a function returning it or nil.
+Every member's prompt opens with its rules; see
+`+agent-shell-pstack-panel-worker-rules'.  Nil leaves them out."
+  :type '(choice (const :tag "None" nil) file function))
+
+(defun +agent-shell-pstack-panel-worker-rules ()
+  "Return the text every member's prompt opens with, or nil.
+It names pstack's worker.md, from `+agent-shell-pstack-panel-worker-file',
+and carries its text, since a sandboxed or remote member cannot read the
+file itself.  Nil when no worker.md is found."
+  (when-let* ((file (if (functionp +agent-shell-pstack-panel-worker-file)
+                        (funcall +agent-shell-pstack-panel-worker-file)
+                      +agent-shell-pstack-panel-worker-file))
+              ((file-readable-p file))
+              (text (with-temp-buffer
+                      (let ((coding-system-for-read 'utf-8-unix))
+                        (insert-file-contents file))
+                      (string-trim (buffer-string))))
+              ((not (string-empty-p text))))
+    (format "Read %s before anything else.  Its text follows, since you may \
+not be able to read the file:\n\n%s\n\n" (expand-file-name file) text)))
+
 (defcustom +agent-shell-pstack-panel-shapes
   '((how
      :label "investigate and explain"
@@ -81,16 +126,32 @@ conflicts, check each load-bearing claim against the code, then write the \
 explanation.")
     (interrogate
      :label "adversarial review"
-     :summary "members are adversarial reviewers returning findings with \
-severity and file:line evidence"
-     :contract "You are an adversarial reviewer.  Try to break the design or \
-change in the brief from your focus.  Report each finding with a severity \
-(critical, high, medium or low), file:line evidence, and the failure it \
-causes.  Say plainly when you find nothing.  End your turn with the findings \
-as your final message.  Nobody will answer questions during the turn."
-     :triage "Triage each finding as the interrogate skill's lead: verify it \
-against the code, then fix it, dismiss it with a concrete reason, or ask.  \
-Findings that several agents agree on are high signal.")
+     :summary "members are adversarial reviewers, each in a sandboxed git \
+worktree holding a snapshot of your working tree, returning only findings a \
+run proved, each with its command and output"
+     :worktrees t
+     :contract "You are an adversarial reviewer.  Break the change or design \
+in the brief from your focus.  The current directory is a snapshot of the \
+other agent's working tree, uncommitted changes included, in a git worktree \
+of your own; a sandbox refuses writes anywhere else.  Prove each finding \
+with a run against the real code, such as a failing test, a repro script, \
+or command output that shows the wrong behavior.  For a design or plan, run \
+a prototype or probe the tree.  Keep repros in this worktree, uncommitted, \
+and do not run git commands that write, such as git add, commit, stash or \
+checkout: the worktree's index lives outside the sandbox.  Report each \
+finding with a title, a severity (critical, high, medium or low), the exact \
+command, the output it printed, and the output the intent requires.  Leave \
+out anything you did not run: style, naming, structure, and risks that need \
+a future change to matter.  No findings is a valid result.  End your turn \
+with the findings as your final message.  Nobody will answer questions \
+during the turn."
+     :triage "Verify the findings as the interrogate skill's lead, and do \
+not apply fixes.  Rerun each finding's command in its reviewer's worktree, \
+named above.  Keep a finding when the output shows the failure and the \
+failure breaks the intent; drop the rest, and merge findings that share a \
+root cause.  Report the intent; each kept finding with its title, command, \
+output, the output the intent requires, and the reviewers that found it; \
+and for each reviewer how many findings you dropped and why.")
     (why
      :label "find the reasons, with sources"
      :summary "members each search one evidence source, such as code \
@@ -145,12 +206,16 @@ questions during the turn."
      :triage "Synthesize these reviews as the reflect skill's synthesizer: \
 sort the lessons into Accepted, Rejected and Backlog with a reason for each, \
 weigh lessons several reviewers share most, and check that an accepted one \
-is not already enforced.  Present the result, and wait for the user's \
-approval before you edit any skill.")
+is not already enforced.  Route each accepted lesson to a skill this session \
+used, never to a copy under plugins/cache/ or another install the next update \
+replaces: name the editable copy it goes to instead.  Present the result, and \
+wait for the user's approval before you edit any skill.")
     (arena
      :label "implement, compare and judge"
      :summary "candidates each implement the brief in a sandboxed worktree, \
 then a read-only judge scores them against your rubric"
+     :min-members 2
+     :worktrees t
      :contract "Implement the task in the current directory, a snapshot of \
 the lead's working tree in its own git worktree.  Work only there: a sandbox \
 refuses writes anywhere else.  Leave your changes in the tree, uncommitted; \
@@ -180,11 +245,16 @@ the turn."
 candidate's diff yourself and score it against your rubric, then compare your \
 scores with the judge's.  Pick one candidate as the base and apply its diff \
 with its command above.  Graft the best parts of the others by hand, never by \
-checking their files out over your tree.  Then verify the result as the arena \
-skill says.  Before you hand it to the user, check every claim in the base's \
+checking their files out over your tree.  If the candidates converge on one \
+shape, say so and ship it without grafts; if they wildly diverge, the brief \
+was under-specified, so reframe it and run again rather than average them.  \
+Then verify the result as the arena skill says.  Before you hand it to the user, check every claim in the base's \
 walkthrough against the code and tests, mark each you could not confirm, add \
 any way it could go wrong that the walkthrough missed, and end with a \
-verdict: land, or fix first and why.")
+verdict: land, or fix first and why.  Alongside it, give a short synthesis \
+note: the base and why, the judge's verdict, each graft and its source, what \
+you rejected and why, any convergence or dropouts, and the verification \
+result.")
     (delegate
      :label "implement, test and commit"
      :summary "one agent you choose implements the task, tests it and \
@@ -247,11 +317,20 @@ delegate panel, or take the work over."))
 Each value is a plist: :label names it on the request card, :summary
 describes it to the lead, :contract ends each member's prompt, and :triage
 ends the follow-up to the lead.  :max-members, when present, replaces
-`+agent-shell-pstack-panel-max-members' for that shape, and :transcript
-gives each member the lead's transcript.  An arena's :judge ends its
+`+agent-shell-pstack-panel-max-members' for that shape, :min-members
+raises its fewest members from 1, and :transcript
+gives each member the lead's transcript.  :worktrees runs each member as
+a candidate in a sandboxed worktree of a snapshot of the lead's tree, and
+the shape is offered only where a sandbox can run.  An arena's :judge ends its
 judge's prompt, and a sandboxed delegate's prompt ends with
 :sandbox-contract instead of :contract."
   :type '(alist :key-type symbol :value-type plist))
+
+(defun +agent-shell-pstack-panel--min-members (shape)
+  "Return the fewest members a panel of SHAPE may have."
+  (or (plist-get (alist-get shape +agent-shell-pstack-panel-shapes)
+                 :min-members)
+      1))
 
 (defun +agent-shell-pstack-panel--max-members (shape)
   "Return the most members a panel of SHAPE may have."
@@ -284,7 +363,16 @@ value its panel had.  See docs/AGENT-SHELL-PSTACK-ARENA.md."
 (defconst +agent-shell-pstack-panel--rubric-range '(3 . 6)
   "Fewest and most criteria an arena rubric may list.")
 
-(defconst +agent-shell-pstack-panel--schema 15
+(defconst +agent-shell-pstack-panel--settings
+  '((model "model" "model")
+    (effort "effort" "thought_level")
+    (subagent "subagent" "agent"))
+  "The session settings a member may ask for, each (SLOT FIELD OPTION).
+SLOT is the member slot holding the value asked for, FIELD its request
+key and its name in a follow-up, and OPTION the ACP config option that
+applies it, by id or category.")
+
+(defconst +agent-shell-pstack-panel--schema 17
   "Layout of the panel and member structs.
 Slots are only appended.  Bump this whenever either struct gains one.")
 
@@ -323,7 +411,9 @@ until it ends.")
   (measure-egress nil :documentation "Whether its members' egress is \
 recorded.")
   delegate-options identity runner expires cancelled delivered-at seen
-  followup-started)
+  followup-started
+  (worker nil :documentation "The operator's rules every member's prompt \
+opens with, or nil; see `+agent-shell-pstack-panel-worker-rules'."))
 
 (defvar +agent-shell-pstack-panel-change-hook nil
   "Hook run after any panel changes, with no arguments.")
@@ -431,7 +521,20 @@ the request for a report after they exited; see
   sandbox capture result
   (egress-file nil :documentation "Where its egress record is saved.")
   (egress-record nil :documentation "Its final `+agent-shell-egress-record'.")
-  failure retry background refused)
+  failure retry background refused
+  (model nil :documentation "The model its agent should run, or nil for \
+the agent's default.")
+  (effort nil :documentation "The reasoning effort its agent should use, \
+or nil for the agent's default.")
+  (settings nil :documentation "What its session ran on once initialized: \
+an alist mapping each slot of `+agent-shell-pstack-panel--settings' to \
+(VALUE . OFFERED) from `+agent-shell-drive-option'.")
+  (subagent nil :documentation "The agent definition its agent should run \
+as, such as one in ~/.claude/agents, or nil for none."))
+
+(defun +agent-shell-pstack-panel--setting (member slot)
+  "Return the value MEMBER asks for in settings SLOT."
+  (cl-struct-slot-value '+agent-shell-pstack-panel-member slot member))
 
 (defvar +agent-shell-pstack-panel--panels (make-hash-table :test #'equal)
   "Map panel id to panel, including rejected requests.")
@@ -653,6 +756,22 @@ ends-with-block=%s source=%s\n  %s\n"
   "Return whether VALUE is a parsed JSON object."
   (and (consp value) (consp (car value))))
 
+(defun +agent-shell-pstack-panel--with-settings (member value)
+  "Return MEMBER with the settings request VALUE names.
+Each of `+agent-shell-pstack-panel--settings' is a non-blank string, and
+a model or effort may be \"inherit\" for the lead's own; see
+`+agent-shell-pstack-panel--inherit'."
+  (pcase-dolist (`(,slot ,field ,_) +agent-shell-pstack-panel--settings)
+    (let ((setting (map-elt value (intern field))))
+      (unless (or (null setting)
+                  (and (stringp setting) (not (string-blank-p setting))))
+        (user-error "Member %s has a %s that is not a non-empty string"
+                    (+agent-shell-pstack-panel-member-role member) field))
+      (setf (cl-struct-slot-value '+agent-shell-pstack-panel-member slot
+                                  member)
+            setting)))
+  member)
+
 (defun +agent-shell-pstack-panel--parse-member (value agents kind)
   "Return a member of KIND from request VALUE, one of AGENTS."
   (unless (+agent-shell-pstack-panel--object-p value)
@@ -670,9 +789,11 @@ hyphens" role))
                   (+agent-shell-pstack-panel--names agents)))
     (unless (or (null focus) (stringp focus))
       (user-error "Member %s has a focus that is not a string" role))
-    (+agent-shell-pstack-panel--make-member
-     :role role :agent (intern agent) :focus focus :kind kind
-     :state (if (eq kind 'member) 'starting 'pending))))
+    (+agent-shell-pstack-panel--with-settings
+     (+agent-shell-pstack-panel--make-member
+      :role role :agent (intern agent) :focus focus :kind kind
+      :state (if (eq kind 'member) 'starting 'pending))
+     value)))
 
 (defun +agent-shell-pstack-panel--seconds (request key default name)
   "Return REQUEST's KEY, or DEFAULT, as seconds; NAME the field in errors."
@@ -697,7 +818,10 @@ hyphens" role))
 (defun +agent-shell-pstack-panel--parse-judge (value lead-agent)
   "Return the judge member from request VALUE.
 Without VALUE, prefer an agent other than LEAD-AGENT.  The judge runs in
-a read-only sandbox, so it needs an agent that can run sandboxed."
+a read-only sandbox, so it needs an agent that can run sandboxed.  It
+always starts a session of its own, so it never shares one with a
+candidate, whatever its agent and model.  Its vendor is deliberately not
+checked; see \"Differences from upstream\" in docs/AGENT-SHELL-PSTACK.md."
   (let* ((agents (+agent-shell-pstack-panel--candidate-agents))
          (agent
           (if (null value)
@@ -710,8 +834,10 @@ a read-only sandbox, so it needs an agent that can run sandboxed."
                 (user-error "Judge must be an object whose agent can run \
 sandboxed; available agents: %s" (+agent-shell-pstack-panel--names agents)))
               (intern name)))))
-    (+agent-shell-pstack-panel--make-member
-     :role "judge" :agent agent :kind 'judge :state 'pending)))
+    (+agent-shell-pstack-panel--with-settings
+     (+agent-shell-pstack-panel--make-member
+      :role "judge" :agent agent :kind 'judge :state 'pending)
+     (and (+agent-shell-pstack-panel--object-p value) value))))
 
 (defun +agent-shell-pstack-panel--parse (block &optional lead-agent)
   "Return a panel described by request BLOCK, or signal `user-error' why not.
@@ -728,6 +854,9 @@ LEAD-AGENT is the requesting lead's agent identifier."
          (shape (let ((name (map-elt request 'shape)))
                   (and (stringp name) (car (memq (intern name) shapes)))))
          (arena (eq shape 'arena))
+         (worktrees (plist-get (alist-get shape
+                                          +agent-shell-pstack-panel-shapes)
+                               :worktrees))
          (brief (map-elt request 'brief))
          (values (map-elt request 'members)))
     (unless (equal (map-elt request 'version) 1)
@@ -735,9 +864,10 @@ LEAD-AGENT is the requesting lead's agent identifier."
     (unless shape
       (user-error "Shape %S is unknown; shapes: %s" (map-elt request 'shape)
                   (+agent-shell-pstack-panel--names shapes)))
-    (when (and arena (not +agent-shell-sandbox-backend))
-      (user-error "Arena panels need a sandbox to confine the candidates, \
-macOS's sandbox-exec or Linux's bwrap; this Emacs runs on %s" system-type))
+    (when (and worktrees (not +agent-shell-sandbox-backend))
+      (user-error "%s panels need a sandbox to confine their members, \
+macOS's sandbox-exec or Linux's bwrap; this Emacs runs on %s"
+                  (capitalize (symbol-name shape)) system-type))
     (unless (and (stringp brief) (not (string-blank-p brief)))
       (user-error "Brief must be a non-empty string"))
     (if (eq shape 'delegate)
@@ -745,16 +875,19 @@ macOS's sandbox-exec or Linux's bwrap; this Emacs runs on %s" system-type))
       (let ((timeout (+agent-shell-pstack-panel--seconds
                       request 'timeout +agent-shell-pstack-panel-default-timeout
                       "Timeout"))
-            (agents (if arena (+agent-shell-pstack-panel--candidate-agents)
+            (agents (if worktrees (+agent-shell-pstack-panel--candidate-agents)
                       (+agent-shell-pstack-panel--agents))))
         (unless (and (proper-list-p values)
-                     (<= 1 (length values)
+                     (<= (+agent-shell-pstack-panel--min-members shape)
+                         (length values)
                          (+agent-shell-pstack-panel--max-members shape)))
-          (user-error "Members must list 1 to %d members"
+          (user-error "Members must list %d to %d members"
+                      (+agent-shell-pstack-panel--min-members shape)
                       (+agent-shell-pstack-panel--max-members shape)))
         (let* ((members (mapcar (lambda (value)
                                   (+agent-shell-pstack-panel--parse-member
-                                   value agents (if arena 'candidate 'member)))
+                                   value agents
+                                   (if worktrees 'candidate 'member)))
                                 values))
                (roles (mapcar #'+agent-shell-pstack-panel-member-role members)))
           (when-let* ((duplicate (seq-find (lambda (role)
@@ -762,13 +895,19 @@ macOS's sandbox-exec or Linux's bwrap; this Emacs runs on %s" system-type))
                                                      (cdr (member role roles))))
                                            roles)))
             (user-error "Role %s appears more than once" duplicate))
-          (if (not arena)
-              (+agent-shell-pstack-panel--make
-               :shape shape :brief brief :timeout timeout :members members)
+          (when (and worktrees (member "base" roles))
+            (user-error "Role base is reserved for the ref holding the base"))
+          (cond
+           ((not worktrees)
+            (+agent-shell-pstack-panel--make
+             :shape shape :brief brief :timeout timeout :members members))
+           ((not arena)
+            (+agent-shell-pstack-panel--make
+             :shape shape :brief brief :timeout timeout :judge-timeout 0
+             :phase 'preparing :members members))
+           (t
             (when (member "judge" roles)
               (user-error "Role judge is reserved for the arena's judge"))
-            (when (member "base" roles)
-              (user-error "Role base is reserved for the ref holding the base"))
             (let ((rubric (+agent-shell-pstack-panel--parse-rubric
                            (map-elt request 'rubric)))
                   (judge (+agent-shell-pstack-panel--parse-judge
@@ -782,7 +921,7 @@ macOS's sandbox-exec or Linux's bwrap; this Emacs runs on %s" system-type))
                :shape shape :brief brief :timeout timeout :rubric rubric
                :judge-timeout judge-timeout :phase 'preparing
                :measure-egress +agent-shell-pstack-arena-measure-egress
-               :members (append members (list judge))))))))))
+               :members (append members (list judge)))))))))))
 
 (defun +agent-shell-pstack-panel--parse-delegate (request)
   "Return the delegate panel REQUEST describes, or signal `user-error'.
@@ -812,15 +951,16 @@ hand the task to."))
 
 (defun +agent-shell-pstack-panel--shapes ()
   "Return the entries of the shapes a lead may request here.
-An arena needs a sandbox backend and an agent that can run sandboxed.  A
-delegate needs an agent that can run full-access, but no sandbox: it is
-never confined."
+A shape with :worktrees, such as an arena, needs a sandbox backend and an
+agent that can run sandboxed.  A delegate needs an agent that can run
+full-access, but no sandbox: it is never confined."
   (seq-remove (lambda (shape)
-                (pcase (car shape)
-                  ('arena (not (and +agent-shell-sandbox-backend
-                                    (+agent-shell-pstack-panel--candidate-agents))))
-                  ('delegate
-                   (not (+agent-shell-pstack-panel--candidate-agents)))))
+                (cond
+                 ((plist-get (cdr shape) :worktrees)
+                  (not (and +agent-shell-sandbox-backend
+                            (+agent-shell-pstack-panel--candidate-agents))))
+                 ((eq (car shape) 'delegate)
+                  (not (+agent-shell-pstack-panel--candidate-agents)))))
               +agent-shell-pstack-panel-shapes))
 
 (defun +agent-shell-pstack-panel--series (shapes conjunction)
@@ -831,20 +971,36 @@ never confined."
                 (car (last names)))
       (car names))))
 
+(defun +agent-shell-pstack-panel--interrogate-protocol ()
+  "Return the protocol paragraph about interrogate panels."
+  (format "\nAn interrogate panel's reviewers prove findings by running \
+code.  Each starts in its own sandboxed git worktree holding a snapshot of \
+your working tree, uncommitted changes included, where it may write tests \
+and repro scripts, and sees only the brief and its focus.  Reviewer agents: \
+%s.  The follow-up names each reviewer's worktree, so you can rerun its \
+commands there; the worktrees stay until you clean the panel up."
+          (+agent-shell-pstack-panel--names
+           (+agent-shell-pstack-panel--candidate-agents))))
+
 (defun +agent-shell-pstack-panel--arena-protocol ()
   "Return the protocol paragraph about arenas."
   (format "\nAn arena's members are candidates that write code.  Each starts \
 in its own sandboxed git worktree holding a snapshot of your working tree, and \
-sees only the brief and its focus.  Candidate agents: %s.  An arena request \
+sees only the brief and its focus.  Candidate agents: %s.  An arena takes \
+%d to %d candidates, so the judge has results to compare.  Its request \
 also carries \"rubric\", %d to %d criteria that only the judge sees.  It may \
 add \"judge\":{\"agent\":\"%s\"}, a candidate agent that by default differs \
-from yours and reads the results in a read-only sandbox, and \"judge_timeout\", %d seconds by default; \"timeout\" bounds \
+from yours and reads the results in a read-only sandbox, in a session of its \
+own, and which may name a \"model\" and \"effort\" as a member does, and \
+\"judge_timeout\", %d seconds by default; \"timeout\" bounds \
 the candidates.  Emacs runs the candidates, then the judge, and sends you one \
 prompt with each candidate's result commit, diff stat, rationale and the \
 command that applies its diff, then the judge's scores and how to pick, \
 graft and verify."
           (+agent-shell-pstack-panel--names
            (+agent-shell-pstack-panel--candidate-agents))
+          (+agent-shell-pstack-panel--min-members 'arena)
+          (+agent-shell-pstack-panel--max-members 'arena)
           (car +agent-shell-pstack-panel--rubric-range)
           (cdr +agent-shell-pstack-panel--rubric-range)
           (car (+agent-shell-pstack-panel--candidate-agents))
@@ -895,7 +1051,14 @@ timeout gets more time, up to %d seconds in all.  End your turn right \
 after the block.  Emacs starts the panel as soon as the block is complete, and interrupts your turn if you call a tool after it.
 Do not wait or poll after the block.  When every member has finished or \
 timed out, Emacs sends you a prompt with each report inline, the path it was \
-saved to, and how to triage the reports.%s"
+saved to, and how to triage the reports.
+A member may add \"model\" and \"effort\": a \
+model and a reasoning effort its agent offers, such as \"opus\" and \
+\"high\", or \"inherit\" for the one you run on, when it uses your agent.  \
+Without them it runs on its agent's defaults.  It may also add \
+\"subagent\", an agent definition its agent offers, such as Claude \
+Code's comment-sicko, to run as.  The follow-up says what each ran on, \
+and what its agent offers when a value was not applied.%s"
               (+agent-shell-pstack-panel--series shapes "or")
               (caar shapes) +agent-shell-pstack-panel-default-timeout
               (car agents)
@@ -906,7 +1069,8 @@ saved to, and how to triage the reports.%s"
               (+agent-shell-pstack-panel--names agents)
               (+agent-shell-pstack-panel--series
                (seq-remove (lambda (shape)
-                             (memq (car shape) '(arena delegate)))
+                             (or (eq (car shape) 'delegate)
+                                 (plist-get (cdr shape) :worktrees)))
                            shapes)
                "or")
               +agent-shell-pstack-panel-max-members
@@ -924,6 +1088,8 @@ saved to, and how to triage the reports.%s"
               (max +agent-shell-pstack-panel-max-timeout
                    +agent-shell-pstack-panel-max-runtime)
               (concat
+               (when (assq 'interrogate shapes)
+                 (+agent-shell-pstack-panel--interrogate-protocol))
                (when (assq 'arena shapes)
                  (+agent-shell-pstack-panel--arena-protocol))
                (when (assq 'delegate shapes)
@@ -999,7 +1165,14 @@ beside LEAD's whose header names the same agent, session and directory."
       (list file))))
 
 (defun +agent-shell-pstack-panel--brief (panel member)
-  "Return the prompt that briefs MEMBER of PANEL."
+  "Return the prompt that briefs MEMBER of PANEL.
+It opens with PANEL's worker rules, when it has them."
+  (concat
+   (+agent-shell-pstack-panel-worker panel)
+   (+agent-shell-pstack-panel--role-brief panel member)))
+
+(defun +agent-shell-pstack-panel--role-brief (panel member)
+  "Return the part of MEMBER of PANEL's prompt that its kind decides."
   (let ((role (+agent-shell-pstack-panel-member-role member))
         (focus (when-let* ((focus (+agent-shell-pstack-panel-member-focus
                                    member)))
@@ -1023,6 +1196,14 @@ file and may replay earlier turns:\n%s\n"
                                    files "\n"))
               (format "\nThe other agent's transcript, its conversation so \
 far, is %s.\n" (car files)))))
+        focus "\n" (+agent-shell-pstack-panel--shape panel :contract)))
+      ((and 'candidate
+            (guard (not (+agent-shell-pstack-panel--arena-p panel))))
+       (concat
+        (format "You are the %s reviewer of a pstack %s panel that Emacs \
+runs for another agent.\n\nBrief:\n%s\n"
+                role (+agent-shell-pstack-panel-shape panel)
+                (+agent-shell-pstack-panel-brief panel))
         focus "\n" (+agent-shell-pstack-panel--shape panel :contract)))
       ('candidate
        (concat
@@ -1138,6 +1319,8 @@ started.  To retry, end a message with a corrected pstack-panel block."
             (+agent-shell-pstack-panel-rejection panel)))
    ((+agent-shell-pstack-panel--arena-p panel)
     (+agent-shell-pstack-panel--arena-text panel))
+   ((+agent-shell-pstack-panel--shape panel :worktrees)
+    (+agent-shell-pstack-panel--worktrees-text panel))
    ((+agent-shell-pstack-panel--delegate-p panel)
     (+agent-shell-pstack-panel--delegate-text panel))
    (t
@@ -1155,6 +1338,34 @@ started.  To retry, end a message with a corrected pstack-panel block."
        (mapconcat #'+agent-shell-pstack-panel--member-text members "")
        "\n" (+agent-shell-pstack-panel--shape panel :triage))))))
 
+(defun +agent-shell-pstack-panel--settings-text (member)
+  "Return a line saying what MEMBER's session ran on, or nil.
+It names each value that was asked for and not applied, with what the
+agent offers instead."
+  (let* ((settings (+agent-shell-pstack-panel-member-settings member))
+         (agent (+agent-shell-pstack-panel-member-agent member))
+         (phrases
+          (seq-keep
+           (pcase-lambda (`(,slot ,name ,_))
+             (let ((wanted (+agent-shell-pstack-panel--setting member slot))
+                   (value (car (alist-get slot settings)))
+                   (offered (cdr (alist-get slot settings))))
+               (cond
+                ((and wanted (null settings))
+                 (format "%s %s asked for, but its session never started"
+                         name wanted))
+                ((and wanted (null value))
+                 (format "%s %s asked for, but %s reports no %s" name
+                         wanted agent name))
+                ((and wanted (not (equal wanted value)))
+                 (format "%s %s, not %s, which %s did not apply; it offers %s"
+                         name value wanted agent (string-join offered ", ")))
+                ((and value (or wanted (not (eq slot 'subagent))))
+                 (format "%s %s" name value)))))
+           +agent-shell-pstack-panel--settings)))
+    (when phrases
+      (format "Ran on: %s.\n" (string-join phrases "; ")))))
+
 (defun +agent-shell-pstack-panel--member-text (member)
   "Return MEMBER's section of a follow-up: its state, report and text."
   (let ((state (+agent-shell-pstack-panel-member-state member))
@@ -1165,6 +1376,7 @@ started.  To retry, end a message with a corrected pstack-panel block."
      (format "\n## %s (%s): %s\n"
              (+agent-shell-pstack-panel-member-role member)
              (+agent-shell-pstack-panel-member-agent member) state)
+     (+agent-shell-pstack-panel--settings-text member)
      (when report (format "Report: %s\n" report))
      (when error (format "%s\n" error))
      (when (and text (not (string-blank-p text)))
@@ -1182,6 +1394,7 @@ started.  To retry, end a message with a corrected pstack-panel block."
              (+agent-shell-pstack-panel-member-role candidate)
              (+agent-shell-pstack-panel-member-agent candidate)
              (+agent-shell-pstack-panel-member-state candidate))
+     (+agent-shell-pstack-panel--settings-text candidate)
      (when-let* ((error (+agent-shell-pstack-panel-member-error candidate)))
        (format "%s\n" error))
      (cond
@@ -1252,6 +1465,51 @@ directory: %s\n"
        "\n" (+agent-shell-pstack-panel--shape panel :triage)
        "\nThe results stay until you clean the arena up: press x on its line \
 in the pstack panels view, or run M-x +agent-shell-pstack-arena-clean."))))
+
+(defun +agent-shell-pstack-panel--worktrees-text (panel)
+  "Return the outcome part of the follow-up for judgeless worktree PANEL.
+Each member's section names its worktree, where its repros stay, and
+what it changed there."
+  (let ((members (+agent-shell-pstack-panel-members panel))
+        (manifest (+agent-shell-pstack-panel-arena panel)))
+    (concat
+     (format "pstack panel %s (%s) has finished: %s.\n"
+             (+agent-shell-pstack-panel-id panel)
+             (+agent-shell-pstack-panel-shape panel)
+             (mapconcat
+              (lambda (state)
+                (format "%d %s"
+                        (cl-count state members
+                                  :key #'+agent-shell-pstack-panel-member-state)
+                        state))
+              +agent-shell-pstack-panel--settled ", "))
+     (when manifest
+       (format "Base: %s, a snapshot of %s when the panel started.\n"
+               (+agent-shell-arena-git-manifest-base manifest)
+               (directory-file-name
+                (+agent-shell-arena-git-manifest-toplevel manifest))))
+     (mapconcat
+      (lambda (member)
+        (let* ((role (and manifest
+                          (+agent-shell-arena-git-role
+                           manifest (+agent-shell-pstack-panel-member-role
+                                     member))))
+               (result (+agent-shell-pstack-panel-member-result member))
+               (section (+agent-shell-pstack-panel--member-text member)))
+          (concat
+           (substring section 0 (1+ (string-search "\n" section 1)))
+           (when role
+             (format "Worktree: %s\n"
+                     (directory-file-name
+                      (+agent-shell-arena-git-role-worktree role))))
+           (when (plist-get result :changed)
+             (format "Its changes there, against the base:\n%s\n"
+                     (plist-get result :stat)))
+           (substring section (1+ (string-search "\n" section 1))))))
+      members "")
+     "\n" (+agent-shell-pstack-panel--shape panel :triage)
+     "\nThe worktrees stay until you clean the panel up: press x on its line \
+in the pstack panels view, or run M-x +agent-shell-pstack-arena-clean.")))
 
 (defun +agent-shell-pstack-panel--return-text (manifest)
   "Return what happened to the lead's checkout MANIFEST's delegate took."
@@ -1805,6 +2063,7 @@ Safe to call after any change: a phase that is not over stays."
           ((seq-every-p (lambda (capture) (memq capture '(captured failed)))
                         captures)
            (cond
+            ((null judge) (+agent-shell-pstack-panel--finish panel))
             ((not (eq 'pending (+agent-shell-pstack-panel-member-state judge)))
              (+agent-shell-pstack-panel--finish panel))
             ((seq-some #'+agent-shell-pstack-panel--usable-p candidates)
@@ -2349,6 +2608,14 @@ Prefer a rejected plan when it is longer than the final text."
         plan
       text)))
 
+(defun +agent-shell-pstack-panel--note-settings (member)
+  "Record the settings MEMBER's initialized session runs on."
+  (when-let* ((shell (+agent-shell-pstack-panel-member-shell member)))
+    (setf (+agent-shell-pstack-panel-member-settings member)
+          (mapcar (pcase-lambda (`(,slot ,_ ,option))
+                    (cons slot (+agent-shell-drive-option shell option)))
+                  +agent-shell-pstack-panel--settings))))
+
 (defun +agent-shell-pstack-panel--member-event (id role event)
   "Advance member ROLE of panel ID through EVENT.
 A runner's panel shows its observer the event first."
@@ -2362,6 +2629,7 @@ A runner's panel shows its observer the event first."
       ('init-finished
        (when (eq (+agent-shell-pstack-panel-member-state member) 'starting)
          (setf (+agent-shell-pstack-panel-member-state member) 'waiting))
+       (+agent-shell-pstack-panel--note-settings member)
        (+agent-shell-pstack-panel--send-brief panel member))
       ('prompt-ready (+agent-shell-pstack-panel--send-brief panel member))
       ('turn-complete
@@ -2554,6 +2822,14 @@ extended to %d seconds while its commands ran." timeout (round ran))
            reason))))
     (+agent-shell-pstack-panels--refresh)))
 
+(defun +agent-shell-pstack-panel--options (member)
+  "Return the session config options MEMBER's settings ask for."
+  (seq-keep (pcase-lambda (`(,slot ,_ ,option))
+              (when-let* ((value (+agent-shell-pstack-panel--setting
+                                  member slot)))
+                (cons option value)))
+            +agent-shell-pstack-panel--settings))
+
 (defun +agent-shell-pstack-panel--start-member (panel member)
   "Start MEMBER of PANEL: sandboxed, full-access for a delegate, or read-only."
   (let* ((id (+agent-shell-pstack-panel-id panel))
@@ -2587,6 +2863,9 @@ extended to %d seconds while its commands ran." timeout (round ran))
                                     (delegate 'full-access)
                                     (t 'read-only))
                       (append
+                       (when-let* ((options
+                                    (+agent-shell-pstack-panel--options member)))
+                         (list :options options))
                        (when-let* ((environment
                                     (append
                                      (when-let* (((eq 'delegate kind))
@@ -2676,6 +2955,26 @@ comes from a later turn, a retry, and gets the next id."
       (setq generation (1+ generation)))
     identity))
 
+(defun +agent-shell-pstack-panel--inherit (panel lead)
+  "Resolve PANEL's \"inherit\" model and effort settings from LEAD's shell.
+A member may inherit only when it runs LEAD's agent, and only a setting
+LEAD's agent advertises; otherwise signal `user-error'."
+  (let ((agent (+agent-shell-pstack-panel--lead-agent lead)))
+    (dolist (member (+agent-shell-pstack-panel-members panel))
+      (pcase-dolist (`(,slot ,name ,option) +agent-shell-pstack-panel--settings)
+        (when (and (memq slot '(model effort))
+                   (equal "inherit"
+                          (+agent-shell-pstack-panel--setting member slot)))
+          (let ((role (+agent-shell-pstack-panel-member-role member)))
+            (unless (eq agent (+agent-shell-pstack-panel-member-agent member))
+              (user-error "Member %s inherits your %s, so its agent must be \
+yours, %s" role name agent))
+            (setf (cl-struct-slot-value '+agent-shell-pstack-panel-member slot
+                                        member)
+                  (or (car (+agent-shell-drive-option lead option))
+                      (user-error "Member %s inherits your %s, which your \
+shell does not report; name one instead" role name)))))))))
+
 (defun +agent-shell-pstack-panel--start-request (lead session text &optional tool)
   "Start the panel that LEAD requested in TEXT in SESSION.
 TOOL names the call LEAD made after TEXT; a new request interrupts LEAD.
@@ -2700,6 +2999,9 @@ Return the panel, or nil when TEXT requests none or one already seen."
                            (user-error "A %s panel reads your transcript, and \
 this shell keeps none; turn on agent-shell transcripts"
                                        (+agent-shell-pstack-panel-shape panel)))
+                         (+agent-shell-pstack-panel--inherit panel lead)
+                         (setf (+agent-shell-pstack-panel-worker panel)
+                               (+agent-shell-pstack-panel-worker-rules))
                          panel)
                      (user-error
                       (+agent-shell-pstack-panel--make
@@ -2719,7 +3021,8 @@ this shell keeps none; turn on agent-shell transcripts"
           (+agent-shell-pstack-panel--log-outcome
            'rejected id (+agent-shell-pstack-panel-rejection panel))
           (+agent-shell-pstack-panel--finish panel))
-         ((memq (+agent-shell-pstack-panel-shape panel) '(arena delegate))
+         ((or (+agent-shell-pstack-panel--delegate-p panel)
+              (+agent-shell-pstack-panel--shape panel :worktrees))
           (setf (+agent-shell-pstack-panel-cwd panel)
                 (with-current-buffer lead (agent-shell-cwd)))
           ;; The base must include the edit the interrupt may cut short, and
@@ -2806,7 +3109,8 @@ A preparation the lead abandoned discards its arena."
 (defun +agent-shell-pstack-panel--prepare-arena (panel)
   "Snapshot the lead's tree as PANEL's base and give each candidate a worktree.
 Then start the candidates.  When the repository's profile names a host,
-the arena runs there instead; see `+agent-shell-arena-remote-launch'."
+an arena runs there instead; see `+agent-shell-arena-remote-launch'.  An
+interrogate panel always runs here."
   (setf (+agent-shell-pstack-panel-phase panel) 'preparing)
   (+agent-shell-arena-git-capture-base
    (+agent-shell-pstack-panel-cwd panel)
@@ -2816,7 +3120,8 @@ the arena runs there instead; see `+agent-shell-arena-remote-launch'."
       (lambda ()
         (let ((profile (+agent-shell-arena-git-profile
                         (+agent-shell-arena-git-base-toplevel base))))
-          (if (plist-get profile :host)
+          (if (and (plist-get profile :host)
+                   (+agent-shell-pstack-panel--arena-p panel))
               (progn (require '+agent-shell-arena-remote)
                      (+agent-shell-arena-remote-launch panel base profile))
             (+agent-shell-pstack-panel--provision panel base)))))))

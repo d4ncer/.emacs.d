@@ -53,13 +53,14 @@ lists the roles whose result equals the base."
           (+agent-shell-pstack-panel--request-digests
            (make-hash-table :test #'equal))
           (+agent-shell-pstack-prime-texts nil)
+          (+agent-shell-pstack-panel-worker-file nil)
           (+agent-shell-pstack-reminder-texts nil)
           (+agent-shell-pstack-mode-hook nil)
           (+agent-shell-pstack-panel-mode nil)
           (handlers (make-hash-table :test #'equal))
           (sent nil) (started nil) (interrupted nil) (send-ok t)
           (partials nil)
-          (start-error nil)
+          (start-error nil) (start-options nil)
           (bases nil) (base-error nil) (provision-error nil) (shared nil)
           (stopped nil) (swept nil) (cleaned nil)
           (captured nil) (capture-errors nil) (unchanged nil)
@@ -99,7 +100,9 @@ lists the roles whose result equals the base."
                   (when (buffer-live-p shell) (kill-buffer shell))))
                ((symbol-function '+agent-shell-drive-start)
                 (cl-function
-                 (lambda (&key config directory policy)
+                 (lambda (&key config directory policy options
+                               &allow-other-keys)
+                   (when options (push (cons config options) start-options))
                    (when start-error (user-error "%s" start-error))
                    (let ((shell (generate-new-buffer " *member*")))
                      (setq started (append started
@@ -702,7 +705,7 @@ check each load-bearing claim against the code, then write the explanation."
 (ert-deftest +agent-shell-pstack-panel-test-member-errors ()
   "Report members whose shell failed to start or ended early."
   (+agent-shell-pstack-panel-test--with
-    (let ((json "{\"version\":1,\"shape\":\"interrogate\",\"brief\":\"b\",\
+    (let ((json "{\"version\":1,\"shape\":\"how\",\"brief\":\"b\",\
 \"members\":[{\"role\":\"a\",\"agent\":\"codex\"},\
 {\"role\":\"b\",\"agent\":\"claude-code\"}]}"))
       (setq start-error "No codex here")
@@ -728,8 +731,7 @@ read-only")
                  "## b (claude-code): error\nThe member's shell ended"
                  followup))
         (should-not (string-match-p "Report:" followup))
-        (should (string-suffix-p "Findings that several agents agree on are \
-high signal." followup))))))
+        (should (string-suffix-p "then write the explanation." followup))))))
 
 (ert-deftest +agent-shell-pstack-panel-test-delivery-retry ()
   "Retry a refused follow-up when the lead is ready, and send it once."
@@ -1624,15 +1626,21 @@ carries them over"))))
            ((rubric . ["a" "b" "c" "d" "e" "f" "g"]) "Rubric must list 3 to 6")
            ((rubric . ["a" "b" 3]) "Rubric must list 3 to 6")
            ((rubric . ["a" "b" " "]) "Rubric must list 3 to 6")
-           ((members . [((role . "a") (agent . "gemini"))])
+           ((members . [((role . "a") (agent . "gemini"))
+                        ((role . "z") (agent . "codex"))])
             "Member a has agent \"gemini\"; available agents: codex, \
 claude-code")
-           ((members . [((role . "judge") (agent . "codex"))])
+           ((members . [((role . "judge") (agent . "codex"))
+                        ((role . "z") (agent . "codex"))])
             "Role judge is reserved")
-           ((members . [((role . "base") (agent . "codex"))])
+           ((members . [((role . "base") (agent . "codex"))
+                        ((role . "z") (agent . "codex"))])
             "Role base is reserved for the ref holding the base")
-           ((members . [((role . "-a") (agent . "codex"))])
+           ((members . [((role . "-a") (agent . "codex"))
+                        ((role . "z") (agent . "codex"))])
             "Member role \"-a\" must be lowercase")
+           ((members . [((role . "a") (agent . "codex"))])
+            "Members must list 2 to 4 members")
            ((judge . ((agent . "gemini"))) "Judge must be an object whose \
 agent can run sandboxed; available agents: codex, claude-code")
            ((judge . "codex") "Judge must be an object")
@@ -1652,7 +1660,7 @@ seconds from 1 to 3600")
                   :text (+agent-shell-pstack-panel-test--message
                          (+agent-shell-pstack-panel-test--arena)))
       (should (string-prefix-p "Emacs rejected your pstack-panel request: \
-Arena panels need a sandbox to confine the candidates, macOS's sandbox-exec \
+Arena panels need a sandbox to confine their members, macOS's sandbox-exec \
 or Linux's bwrap; this Emacs runs on windows-nt"
                                (string-replace "’" "'" (cdar sent)))))
     (let ((system-type 'gnu/linux) (+agent-shell-sandbox-backend 'bwrap))
@@ -3139,24 +3147,27 @@ reflect, arena or delegate panel" protocol))
       (should (string-match-p "\"rubric\", 3 to 6 criteria that only the judge \
 sees" protocol))
       (should (string-match-p "\"judge_timeout\", 900 seconds" protocol))
-      (should (string-match-p "Each how, interrogate, why, swarm or reflect \
-member starts fresh" protocol))
+      (should (string-match-p "Each how, why, swarm or reflect member starts \
+fresh" protocol))
+      (should (string-match-p "An interrogate panel's reviewers prove \
+findings by running code" protocol))
+      (should (string-match-p "\"model\" and \"effort\"" protocol))
       (should (string-match-p "Use 1 to 4 members, or up to 8 for why and \
 swarm, or up to 3 for reflect, with unique roles" protocol))
       (should (string-match-p "^Request how, interrogate, why, swarm, \
 reflect, arena and delegate panels" (+agent-shell-pstack-panel--reminder))))
     (pcase-dolist (`(,variable ,shapes ,series)
                    '((+agent-shell-sandbox-backend
-                      "how, interrogate, why, swarm, reflect or delegate"
-                      "how, interrogate, why, swarm, reflect and delegate")
+                      "how, why, swarm, reflect or delegate"
+                      "how, why, swarm, reflect and delegate")
                      (+agent-shell-sandbox-agents
-                      "how, interrogate, why, swarm or reflect"
-                      "how, interrogate, why, swarm and reflect")))
+                      "how, why, swarm or reflect"
+                      "how, why, swarm and reflect")))
       (cl-progv (list variable) (list nil)
         (let ((protocol (+agent-shell-pstack-panel--protocol)))
           (should (string-match-p (format "calls for a %s panel" shapes)
                                   protocol))
-          (should-not (string-match-p "arena\\|rubric" protocol))
+          (should-not (string-match-p "arena\\|rubric\\|interrogate" protocol))
           (should (string-match-p (format "^Request %s panels" series)
                                   (+agent-shell-pstack-panel--reminder))))))))
 
@@ -3196,6 +3207,216 @@ reflect, arena and delegate panels" (+agent-shell-pstack-panel--reminder))))
                     (if (eq ending 'refused) "already asked it once to continue"
                       "The turn ended with stop reason cancelled.")
                     (+agent-shell-pstack-panel-member-error member)))))))))
+
+(ert-deftest +agent-shell-pstack-panel-test-interrogate-worktrees ()
+  "Run interrogate reviewers in sandboxed worktrees and judge nothing.
+The follow-up names each reviewer's worktree and asks for verification
+without fixes."
+  (+agent-shell-pstack-panel-test--with
+    (setq unchanged '("probe"))
+    (lead-event :kind 'turn-complete :session "s1"
+                :text (+agent-shell-pstack-panel-test--message
+                       (json-serialize
+                        '((version . 1) (shape . "interrogate")
+                          (brief . "Break the cache.") (timeout . 60)
+                          (members . [((role . "repro") (agent . "codex")
+                                       (focus . "Eviction"))
+                                      ((role . "probe")
+                                       (agent . "claude-code"))])))))
+    (let ((panel (car (+agent-shell-pstack-panel-list))))
+      (should (eq 'preparing (+agent-shell-pstack-panel-phase panel)))
+      (should (equal (list cwd) bases))
+      (+agent-shell-pstack-panel-test--drain)
+      (should (eq 'candidates (+agent-shell-pstack-panel-phase panel)))
+      (let ((manifest (+agent-shell-pstack-panel-arena panel)))
+        (should (= 2 (length started)))
+        (pcase-dolist (`(,_agent ,_shell ,policy ,directory) started)
+          (should (+agent-shell-sandbox-p policy))
+          (should-not (+agent-shell-sandbox-read-only policy))
+          (should (string-prefix-p
+                   (file-truename
+                    (+agent-shell-arena-git-manifest-directory manifest))
+                   (file-truename directory))))
+        (member-event "repro" :kind 'init-finished)
+        (member-event "probe" :kind 'init-finished)
+        (let ((brief (cdr (assq (nth 1 (car started)) sent))))
+          (should (string-prefix-p "You are the repro reviewer of a pstack \
+interrogate panel that Emacs runs for another agent.
+
+Brief:
+Break the cache.
+
+Your focus:
+Eviction
+
+You are an adversarial reviewer." brief))
+          (should (string-match-p "Prove each finding with a run" brief)))
+        (member-event "repro" :kind 'turn-complete :stop-reason "end_turn"
+                      :text "Stale entry: ran ./repro.sh, got 1, want 2.")
+        (member-event "probe" :kind 'turn-complete :stop-reason "end_turn"
+                      :text "No findings.")
+        (+agent-shell-pstack-panel-test--drain)
+        (should (eq 'finished (+agent-shell-pstack-panel-phase panel)))
+        (should (= 2 (length started)))
+        (let ((followup (car (+agent-shell-pstack-panel-test--followups
+                              sent lead)))
+              (worktree (lambda (role)
+                          (directory-file-name
+                           (+agent-shell-arena-git-role-worktree
+                            (+agent-shell-arena-git-role manifest role))))))
+          (should (string-prefix-p
+                   (format "pstack panel %s (interrogate) has finished: 2 \
+done, 0 error, 0 timeout.
+Base: base, a snapshot of %s when the panel started.
+
+## repro (codex): done
+Worktree: %s
+Its changes there, against the base:
+ repro.txt | 1 +
+Report: "
+                           (+agent-shell-pstack-panel-id panel)
+                           (directory-file-name cwd) (funcall worktree "repro"))
+                   followup))
+          (should (string-match-p
+                   (format "\n## probe (claude-code): done\nWorktree: %s\n\
+Report: " (regexp-quote (funcall worktree "probe")))
+                   followup))
+          (should (string-match-p "do not apply fixes" followup))
+          (should (string-match-p "Rerun each finding's command in its \
+reviewer's worktree" followup))
+          (should-not (string-match-p "judge" followup)))))))
+
+(ert-deftest +agent-shell-pstack-panel-test-interrogate-needs-sandbox ()
+  "Refuse an interrogate panel where no sandbox can confine its reviewers."
+  (+agent-shell-pstack-panel-test--with
+    (let ((+agent-shell-sandbox-backend nil))
+      (lead-event :kind 'turn-complete :session "s1"
+                  :text (+agent-shell-pstack-panel-test--message
+                         "{\"version\":1,\"shape\":\"interrogate\",\
+\"brief\":\"b\",\"members\":[{\"role\":\"a\",\"agent\":\"codex\"}]}"))
+      (should (string-match-p "Interrogate panels need a sandbox"
+                              (cdar sent))))
+    (lead-event :kind 'turn-complete :session "s2"
+                :text (+agent-shell-pstack-panel-test--message
+                       "{\"version\":1,\"shape\":\"interrogate\",\
+\"brief\":\"b\",\"members\":[{\"role\":\"base\",\"agent\":\"codex\"}]}"))
+    (should (string-match-p "Role base is reserved" (cdar sent)))
+    (should-not started)))
+
+(ert-deftest +agent-shell-pstack-panel-test-model-and-effort ()
+  "Start each member on the settings it asks for, and say what ran.
+A value the agent did not apply is named with what the agent offers, and
+a subagent only when one was asked for."
+  (+agent-shell-pstack-panel-test--with
+    (let ((offered '(("model" "default" "opus" "sonnet")
+                     ("thought_level" "default" "low" "high")
+                     ("agent" "default" "comment-sicko"))))
+      (cl-letf (((symbol-function '+agent-shell-drive-option)
+                 (lambda (shell category)
+                   (let ((options (alist-get shell start-options)))
+                     (when (assoc category offered)
+                       (cons (let ((wanted (cdr (assoc category options))))
+                               (if (member wanted (cdr (assoc category
+                                                              offered)))
+                                   wanted
+                                 "default"))
+                             (cdr (assoc category offered))))))))
+        (lead-event :kind 'turn-complete :session "s1"
+                    :text (+agent-shell-pstack-panel-test--message
+                           (json-serialize
+                            '((version . 1) (shape . "how") (brief . "b")
+                              (timeout . 60)
+                              (members . [((role . "a") (agent . "claude-code")
+                                           (model . "opus") (effort . "high")
+                                           (subagent . "comment-sicko"))
+                                          ((role . "b") (agent . "claude-code")
+                                           (model . "gpt"))
+                                          ((role . "c") (agent . "codex"))])))))
+        (should (equal '((claude-code ("model" . "gpt"))
+                         (claude-code ("model" . "opus")
+                                      ("thought_level" . "high")
+                                      ("agent" . "comment-sicko")))
+                       start-options))
+        ;; Key the stub by shell, as the drive would see them.
+        (setq start-options
+              (list (cons (nth 1 (nth 0 started))
+                          '(("model" . "opus") ("thought_level" . "high")
+                            ("agent" . "comment-sicko")))
+                    (cons (nth 1 (nth 1 started)) '(("model" . "gpt")))))
+        (dolist (role '("a" "b" "c"))
+          (member-event role :kind 'init-finished))
+        (dolist (role '("a" "b" "c"))
+          (member-event role :kind 'turn-complete :text "Done."))
+        (let ((followup (car (+agent-shell-pstack-panel-test--followups
+                              sent lead))))
+          (should (string-match-p "## a (claude-code): done\nRan on: model \
+opus; effort high; subagent comment-sicko\\.\n" followup))
+          (should (string-match-p "## b (claude-code): done\nRan on: model \
+default, not gpt, which claude-code did not apply; it offers default, opus, \
+sonnet; effort default\\.\n" followup))
+          (should (string-match-p "## c (codex): done\nRan on: model \
+default; effort default\\.\n" followup)))))))
+
+(ert-deftest +agent-shell-pstack-panel-test-model-validation ()
+  "Reject settings that are not strings, and inheritance across agents."
+  (+agent-shell-pstack-panel-test--with
+    (with-current-buffer lead
+      (setq-local agent-shell--state
+                  '((:agent-config (:identifier . claude-code)))))
+    (cl-letf (((symbol-function '+agent-shell-drive-option)
+               (lambda (shell category)
+                 (when (and (eq shell lead) (equal category "model"))
+                   '("fable" "default" "fable" "opus")))))
+      (pcase-dolist (`(,member ,reason)
+                     '((((role . "a") (agent . "codex") (model . 3))
+                        "Member a has a model that is not a non-empty string")
+                       (((role . "a") (agent . "codex") (effort . " "))
+                        "Member a has a effort that is not")
+                       (((role . "a") (agent . "codex") (model . "inherit"))
+                        "Member a inherits your model, so its agent must be \
+yours, claude-code")
+                       (((role . "a") (agent . "claude-code")
+                         (effort . "inherit"))
+                        "Member a inherits your effort, which your shell does \
+not report")))
+        (lead-event :kind 'turn-complete :session "s1"
+                    :text (+agent-shell-pstack-panel-test--message
+                           (json-serialize
+                            `((version . 1) (shape . "how") (brief . "b")
+                              (members . [,member])))))
+        (should (string-prefix-p
+                 (concat "Emacs rejected your pstack-panel request: " reason)
+                 (cdar sent))))
+      (should-not started)
+      (lead-event :kind 'turn-complete :session "s2"
+                  :text (+agent-shell-pstack-panel-test--message
+                         (json-serialize
+                          '((version . 1) (shape . "how") (brief . "b")
+                            (members . [((role . "a") (agent . "claude-code")
+                                         (model . "inherit"))])))))
+      (should (equal '((claude-code ("model" . "fable"))) start-options)))))
+
+(ert-deftest +agent-shell-pstack-panel-test-worker-rules ()
+  "Open every member's prompt with worker.md, named and inlined."
+  (+agent-shell-pstack-panel-test--with
+    (let* ((file (expand-file-name "worker.md" directory))
+           (+agent-shell-pstack-panel-worker-file (lambda () file)))
+      (with-temp-file file (insert "You are working for the operator.\n"))
+      (lead-event :kind 'turn-complete :session "s1"
+                  :text (+agent-shell-pstack-panel-test--message
+                         +agent-shell-pstack-panel-test--how))
+      (member-event "data-flow" :kind 'init-finished)
+      (should (string-prefix-p
+               (format "Read %s before anything else.  Its text follows, \
+since you may not be able to read the file:
+
+You are working for the operator.
+
+You are the data-flow member of a pstack how panel" file)
+               (cdar sent))))
+    (let ((+agent-shell-pstack-panel-worker-file
+           (lambda () (expand-file-name "missing.md" directory))))
+      (should-not (+agent-shell-pstack-panel-worker-rules)))))
 
 (provide 'agent-shell-pstack-panel-test)
 ;;; agent-shell-pstack-panel-test.el ends here

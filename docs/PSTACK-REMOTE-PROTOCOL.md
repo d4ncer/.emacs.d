@@ -540,6 +540,7 @@ A file of its own: `"version"` from 1 to 3 and `"kind": "job"`.
 | `panel` | id | required |
 | `shape` | one of `"arena"`, `"delegate"` | required |
 | `brief` | string | required |
+| `worker` | string | optional, absent or null |
 | `rubric` | list of strings | absent is empty |
 | `timeout` | whole number | required |
 | `judge_timeout` | whole number | optional, absent or null |
@@ -582,6 +583,9 @@ A file of its own: `"version"` from 1 to 3 and `"kind": "job"`.
 | `agent` | agent | required |
 | `kind` | one of `"candidate"`, `"judge"`, `"delegate"` | required |
 | `focus` | string | optional, absent or null |
+| `model` | string | optional, absent or null |
+| `effort` | string | optional, absent or null |
+| `subagent` | string | optional, absent or null |
 
 <!-- END GENERATED record request-member -->
 

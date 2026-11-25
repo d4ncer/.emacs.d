@@ -71,6 +71,7 @@
 (declare-function acp-make-fs-read-text-file-response "acp")
 (declare-function agent-shell--resolve-path "agent-shell")
 (declare-function agent-shell-start "agent-shell")
+(declare-function agent-shell-config-option "agent-shell")
 (declare-function agent-shell-cwd "agent-shell-project")
 (declare-function agent-shell--current-mode-id "agent-shell-config")
 (declare-function agent-shell-status "agent-shell")
@@ -428,7 +429,7 @@ could not be verified."
      (t (run-at-time 0 nil callback nil)))))
 
 (cl-defun +agent-shell-drive-start (&key config directory policy environment
-                                         lease)
+                                         lease options)
   "Start a new shell from CONFIG pinned to DIRECTORY, without displaying it.
 POLICY nil starts an ordinary shell.  With `read-only', the shell runs in its
 agent's mode from `+agent-shell-drive-read-only-modes' with a responder that
@@ -442,7 +443,11 @@ hidden from `agent-shell-buffers'.
 ENVIRONMENT lists NAME=VALUE entries the adapter and its subprocesses
 get ahead of everything else, without touching `process-environment'.
 LEASE, (:file FILE :unit UNIT), runs the adapter under a durable process
-lease; see `+agent-shell-drive--lease-client'."
+lease; see `+agent-shell-drive--lease-client'.  OPTIONS, an alist of
+(OPTION . VALUE) strings such as (\"model\" . \"opus\"), are session config
+options applied after CONFIG's own :default-config-options, so they win;
+an option or value the agent does not offer is skipped, and
+`+agent-shell-drive-option' says what the session ended up with."
   (require 'agent-shell)
   (let* ((config (+agent-shell-drive-config config))
          (agent (map-elt config :identifier))
@@ -455,6 +460,14 @@ lease; see `+agent-shell-drive--lease-client'."
                   (+agent-shell-sandbox-mode agent))
                  (_ (error "Unknown shell policy %S" policy))))
          (sandboxed (+agent-shell-sandbox-p policy))
+         (config (if options
+                     (let ((defaults (map-elt config :default-config-options)))
+                       (+agent-shell-drive--override
+                        config :default-config-options
+                        (lambda ()
+                          (append (and defaults (funcall defaults))
+                                  options))))
+                   config))
          (config (if mode
                      (+agent-shell-drive--override
                       config :default-session-mode-id (lambda () mode))
@@ -538,6 +551,25 @@ lease; see `+agent-shell-drive--lease-client'."
                      (run-at-time 0 nil #'+agent-shell-drive-kill
                                   shell reason)))))
     shell))
+
+(defun +agent-shell-drive-option (shell option)
+  "Return (VALUE . OFFERED) for live SHELL's config OPTION.
+VALUE is the option's current value and OFFERED the values the agent
+offers for it, as strings.  OPTION is an option id, such as \"agent\",
+or an ACP category, such as \"thought_level\", tried in that order
+as the :options of `+agent-shell-drive-start' are.  Nil when the agent
+advertises no such option, or SHELL has not initialized."
+  (when-let* (((buffer-live-p shell))
+              ((local-variable-p 'agent-shell--state shell))
+              ;; It signals for a shell still initializing.
+              (option (ignore-errors
+                        (or (agent-shell-config-option :shell-buffer shell
+                                                       :id option)
+                            (agent-shell-config-option :shell-buffer shell
+                                                       :category option)))))
+    (cons (map-elt option :current-value)
+          (mapcar (lambda (value) (map-elt value :value))
+                  (map-elt option :options)))))
 
 (defun +agent-shell-drive--adapter-process (shell)
   "Return live SHELL's agent adapter process while it runs, or nil."

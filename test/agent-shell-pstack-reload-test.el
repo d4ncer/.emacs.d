@@ -454,8 +454,9 @@ original libraries are loaded again afterwards."
                    (`(,manifest ,role ,delegate ,remote)
                     (+agent-shell-pstack-reload-test--attach panel)))
         (+agent-shell-pstack-reload-test--edit
-         dir '+agent-shell-pstack-panel "  followup-started)"
-         "  followup-started (carried 'fresh))")
+         dir '+agent-shell-pstack-panel
+         "`+agent-shell-pstack-panel-worker-rules'.\"))"
+         "`+agent-shell-pstack-panel-worker-rules'.\") (carried 'fresh))")
         (+agent-shell-pstack-reload-test--edit
          dir '+agent-shell-arena-git "base roles sparse delegate)"
          "base roles sparse delegate (extra 7))")

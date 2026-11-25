@@ -21,7 +21,8 @@ follow-up names each candidate's result commit, its diff against a shared
 base, its rationale, and the judge's scores against a rubric no candidate
 saw.
 
-v1 supports macOS only, and only leads inside an ordinary git repository.
+It needs a sandbox backend, macOS's sandbox-exec or Linux's bwrap, and a
+lead inside an ordinary git repository.
 
 ## Ground truth
 
@@ -310,17 +311,18 @@ The request is a `pstack-panel` block like this:
  "judge":{"agent":"codex"}}
 ```
 
-- **`members`.** These are 1 to 4 candidates. `focus` names a design
+- **`members`.** These are 2 to 4 candidates. `focus` names a design
   direction. The task stays identical.
 - **`rubric`.** This is required, with 3 to 6 strings.
 - **`judge`.** It must be an agent that can run sandboxed. By default it
-  is the first one whose identifier differs from the lead's, which approximates arena's "prefer a different
-  model family".
+  is the first one whose identifier differs from the lead's, else the
+  first. Its vendor is deliberately not checked; see
+  [Differences from upstream](AGENT-SHELL-PSTACK.md#differences-from-upstream).
 - **Rejections.** Emacs rejects an arena, with a reason the lead can act
   on, in any of these cases:
   - the lead is not in a git repository, or `HEAD` is unborn;
   - the repository has submodules;
-  - the platform is not macOS;
+  - Emacs has no sandbox backend, neither sandbox-exec nor bwrap;
   - an agent has no sandboxed launch configuration.
 
 ## Lifecycle
