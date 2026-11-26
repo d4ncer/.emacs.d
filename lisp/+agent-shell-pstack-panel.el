@@ -412,7 +412,7 @@ until it ends.")
 recorded.")
   delegate-options identity runner expires cancelled delivered-at seen
   followup-started
-  (worker nil :documentation "The operator's rules every member's prompt \
+  (worker nil :documentation "The operator's rules every member's prompt
 opens with, or nil; see `+agent-shell-pstack-panel-worker-rules'."))
 
 (defvar +agent-shell-pstack-panel-change-hook nil
@@ -526,10 +526,10 @@ the request for a report after they exited; see
 the agent's default.")
   (effort nil :documentation "The reasoning effort its agent should use, \
 or nil for the agent's default.")
-  (settings nil :documentation "What its session ran on once initialized: \
-an alist mapping each slot of `+agent-shell-pstack-panel--settings' to \
+  (settings nil :documentation "What its session ran on once initialized:
+an alist mapping each slot of `+agent-shell-pstack-panel--settings' to
 (VALUE . OFFERED) from `+agent-shell-drive-option'.")
-  (subagent nil :documentation "The agent definition its agent should run \
+  (subagent nil :documentation "The agent definition its agent should run
 as, such as one in ~/.claude/agents, or nil for none."))
 
 (defun +agent-shell-pstack-panel--setting (member slot)
