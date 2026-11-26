@@ -330,10 +330,11 @@ panel the current schema, and return how many panels changed."
   "Reload the already loaded pstack libraries in dependency order.
 Adopt changed option defaults only where the live value still equals the
 old default.  Preserve minor modes.  Carry every panel, remote record and
-request card's request over to the new struct layouts by slot name, and refuse to load anything
-when an unfinished panel holds a slot the new code removes.  Options
-whose standard values cannot be evaluated are left alone.  Rebuild declared
-keymaps in place and re-run the loaded libraries' mod-ai declarations."
+request card's request over to the new struct layouts by slot name, and
+refuse to load anything when an unfinished panel holds a slot the new
+code removes.  Options whose standard values cannot be evaluated are
+left alone.  Rebuild declared keymaps in place and re-run the loaded
+libraries' mod-ai declarations."
   (interactive)
   (let (libraries options modes reset layouts snapshots
                   (cards (+agent-shell-pstack-reload--cards))
