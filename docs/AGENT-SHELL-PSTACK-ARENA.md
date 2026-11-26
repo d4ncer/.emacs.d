@@ -185,7 +185,10 @@ first probe shows the stream is live, and the second shows the log has
 caught up after the command exits. The kernel drops some reports even
 so. 110 processes making one write each lost 5 reports, which never
 arrived within 4 seconds, and 30 processes making four writes each lost 1
-of 120.
+of 120. It reports nothing at all for an ad hoc signed binary, such as
+Nix's coreutils: a denied `touch` from Nix was refused but never logged,
+while `/usr/bin/touch` was. A trace of a command that runs Nix tools
+therefore misses their operations.
 
 **Enforcing mode** runs the command under the candidate profile itself,
 with a prefix argument to the same command, to prove a profile works.

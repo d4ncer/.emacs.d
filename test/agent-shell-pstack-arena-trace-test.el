@@ -149,7 +149,8 @@ With ENFORCE, run it under the candidate profile instead."
 them and nothing inside, then clean up after a failing command.
 The log drops reports, most of all a burst from one process, so each
 write has a process of its own and an absence is traced again, as the
-report itself advises."
+report itself advises.  The command runs Apple's tools by path: macOS
+reports nothing an ad hoc signed binary, such as Nix's, does."
   (+arena-trace-test--on-macos
     (+config-test-require 'sandbox-exec)
     (let* ((repo (+arena-git-test--repo "a.txt" "a\n" "b.txt" "b\n"
@@ -165,9 +166,9 @@ report itself advises."
                                        (random #x100000000))
                  for run = (+arena-trace-test--trace
                             repo
-                            (format "touch inside.txt && mkdir %s && \
-for name in x y z; do python3 -c \"open('%s/' + '$name', 'w')\"; done && \
-cat %s && exit 3"
+                            (format "/usr/bin/touch inside.txt && mkdir %s \
+&& for name in x y z; do /usr/bin/python3 -c \"open('%s/' + '$name', \
+'w')\"; done && /bin/cat %s && exit 3"
                                     outside outside
                                     (mapconcat (lambda (name)
                                                  (expand-file-name name repo))
@@ -197,15 +198,17 @@ cat %s && exit 3"
 
 (ert-deftest +arena-trace-test-enforced-refusals ()
   "Under the candidate profile, refuse a write outside the sandbox and
-report it, but not the writes the profile allows."
+report it, but not the writes the profile allows.  The command runs
+Apple's touch by path, for the reason
+`+arena-trace-test-reports-what-it-would-refuse' gives."
   (+arena-trace-test--on-macos
     (+config-test-require 'sandbox-exec)
     (let* ((repo (+arena-git-test--repo "a.txt" "a\n"))
            (outside (format "/private/tmp/pa-enforce-test-%08x"
                             (random #x100000000)))
            (run (+arena-trace-test--trace
-                 repo (format "touch inside.txt \"$TMPDIR/t\"; for i in 1 2 3; \
-do touch %s; done; echo after" outside)
+                 repo (format "/usr/bin/touch inside.txt \"$TMPDIR/t\"; \
+for i in 1 2 3; do /usr/bin/touch %s; done; echo after" outside)
                  t))
            (text (+arena-trace-test--text run))
            (reports (substring text (or (string-search "What the" text) 0))))
