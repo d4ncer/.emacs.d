@@ -246,12 +246,39 @@ updated in place."
                (t value)))))
     carry))
 
-(defun +agent-shell-pstack-reload--carry (snapshots)
-  "Carry the panels and remote records over with SNAPSHOTS.
-Point both tables at the carried records, give every panel the current
-schema, and return how many panels changed."
+(defun +agent-shell-pstack-reload--cards ()
+  "Return (BUFFER START END REQUEST) for each request card's span.
+A card keeps its parsed request on its text, as
+`+agent-shell-pstack-card-request'."
+  (let (cards)
+    (dolist (buffer (buffer-list))
+      (with-current-buffer buffer
+        (let ((start (point-min)))
+          (while (< start (point-max))
+            (let ((end (next-single-property-change
+                        start '+agent-shell-pstack-card-request nil
+                        (point-max)))
+                  (request (get-text-property
+                            start '+agent-shell-pstack-card-request)))
+              (when (recordp request)
+                (push (list buffer start end request) cards))
+              (setq start end))))))
+    cards))
+
+(defun +agent-shell-pstack-reload--carry (snapshots cards)
+  "Carry the panels, remote records and CARDS over with SNAPSHOTS.
+Point both tables and each of CARDS, from
+`+agent-shell-pstack-reload--cards', at the carried records, give every
+panel the current schema, and return how many panels changed."
   (let ((carry (+agent-shell-pstack-reload--rebuild snapshots))
         (count 0))
+    (pcase-dolist (`(,buffer ,start ,end ,request) cards)
+      (let ((new (funcall carry request)))
+        (unless (eq new request)
+          (with-current-buffer buffer
+            (with-silent-modifications
+              (put-text-property start end '+agent-shell-pstack-card-request
+                                 new))))))
     (when (boundp '+agent-shell-pstack-panel--panels)
       (maphash
        (lambda (id panel)
@@ -273,9 +300,10 @@ schema, and return how many panels changed."
                +agent-shell-arena-remote--arenas))
     count))
 
-(defun +agent-shell-pstack-reload--roots ()
-  "Return the panels and remote records that live in memory."
-  (append (and (boundp '+agent-shell-pstack-panel--panels)
+(defun +agent-shell-pstack-reload--roots (cards)
+  "Return the panels, remote records and CARDS' requests in memory."
+  (append (mapcar #'cadddr cards)
+          (and (boundp '+agent-shell-pstack-panel--panels)
                (hash-table-values +agent-shell-pstack-panel--panels))
           (and (boundp '+agent-shell-arena-remote--arenas)
                (hash-table-values +agent-shell-arena-remote--arenas))))
@@ -301,13 +329,14 @@ schema, and return how many panels changed."
 (defun +agent-shell-pstack-reload ()
   "Reload the already loaded pstack libraries in dependency order.
 Adopt changed option defaults only where the live value still equals the
-old default.  Preserve minor modes.  Carry every panel and remote record
-over to the new struct layouts by slot name, and refuse to load anything
+old default.  Preserve minor modes.  Carry every panel, remote record and
+request card's request over to the new struct layouts by slot name, and refuse to load anything
 when an unfinished panel holds a slot the new code removes.  Options
 whose standard values cannot be evaluated are left alone.  Rebuild declared
 keymaps in place and re-run the loaded libraries' mod-ai declarations."
   (interactive)
   (let (libraries options modes reset layouts snapshots
+                  (cards (+agent-shell-pstack-reload--cards))
                   (carried 0)
                   (keymaps 0)
                   (configured 0)
@@ -334,7 +363,7 @@ keymaps in place and re-run the loaded libraries' mod-ai declarations."
           layouts (+agent-shell-pstack-reload--layouts
                    (mapcar #'cadr libraries))
           snapshots (+agent-shell-pstack-reload--snapshot
-                     (+agent-shell-pstack-reload--roots)
+                     (+agent-shell-pstack-reload--roots cards)
                      (mapcar #'car layouts)))
     (when-let* ((blockers (+agent-shell-pstack-reload--blockers
                            snapshots layouts)))
@@ -352,7 +381,7 @@ running panel%s %s; retry after %s"
             (load (file-name-sans-extension (cadr library)) nil t)
             (cl-incf keymaps
                      (+agent-shell-pstack-reload--keymaps (cadr library))))
-          (setq carried (+agent-shell-pstack-reload--carry snapshots))
+          (setq carried (+agent-shell-pstack-reload--carry snapshots cards))
           (dolist (option options)
             (let ((symbol (car option))
                   (old (cdr option)))

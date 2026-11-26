@@ -492,6 +492,36 @@ original libraries are loaded again afterwards."
           (should (eq lead (caar sent)))
           (should (string-match-p "Still works" (cdar sent))))))))
 
+(ert-deftest +agent-shell-pstack-reload-test-carries-card-requests ()
+  "Carry the requests request cards hold, so a card still renders."
+  (+agent-shell-pstack-reload-test--with-copies
+    (+agent-shell-pstack-panel-test--with
+      (let ((request (+agent-shell-pstack-panel--parse
+                      (+agent-shell-pstack-panel--block
+                       (+agent-shell-pstack-panel-test--message
+                        +agent-shell-pstack-panel-test--one)))))
+        (with-current-buffer lead
+          (insert "before ")
+          (insert (propertize "card" '+agent-shell-pstack-card-request
+                              request))
+          (insert " after"))
+        (+agent-shell-pstack-reload-test--edit
+         dir '+agent-shell-pstack-panel
+         "as, such as one in ~/.claude/agents, or nil for none.\"))"
+         "as, such as one in ~/.claude/agents, or nil for none.\") \
+(extra 'fresh))")
+        (+agent-shell-pstack-reload)
+        (with-current-buffer lead
+          (let* ((new (get-text-property 8 '+agent-shell-pstack-card-request))
+                 (member (car (+agent-shell-pstack-panel-members new))))
+            (should (eq new (get-text-property
+                             11 '+agent-shell-pstack-card-request)))
+            (should (equal "b" (+agent-shell-pstack-panel-brief new)))
+            (should (eq 'fresh (cl-struct-slot-value
+                                '+agent-shell-pstack-panel-member 'extra
+                                member)))
+            (should (stringp (+agent-shell-pstack-card--text new)))))))))
+
 (ert-deftest +agent-shell-pstack-reload-test-refuses-lost-slot ()
   "Load nothing when the new code removes a slot a running panel uses.
 A finished panel loses the slot instead of blocking the reload."
