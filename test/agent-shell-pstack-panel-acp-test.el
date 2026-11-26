@@ -248,7 +248,7 @@ the drive.\",\"members\":[{\"role\":\"data-flow\",\"agent\":\"fixture-codex\"},\
   "Settle a hung member at the deadline with its partial text."
   (+agent-shell-pstack-panel-acp-test--with-lead
     (let* ((panel (+agent-shell-pstack-panel-acp-test--request
-                   lead "{\"version\":1,\"shape\":\"interrogate\",\"brief\":\
+                   lead "{\"version\":1,\"shape\":\"how\",\"brief\":\
 \"HANG\",\"timeout\":1,\"members\":[{\"role\":\"hung\",\"agent\":\
 \"fixture-claude\"}]}"))
            (member (car (+agent-shell-pstack-panel-members panel))))
@@ -307,11 +307,11 @@ watchers."
       (should (= 1 (length (+agent-shell-pstack-panel-list)))))))
 
 (defun +agent-shell-pstack-panel-acp-test--failing (lead agent failure)
-  "Run LEAD's one-member interrogate panel on AGENT, failing as FAILURE.
+  "Run LEAD's one-member how panel on AGENT, failing as FAILURE.
 FAILURE is the fixture's PROVIDER-FAIL arguments.  Return the member
 once the follow-up was delivered and its shell is gone."
   (let ((panel (+agent-shell-pstack-panel-acp-test--request
-                lead (format "{\"version\":1,\"shape\":\"interrogate\",\
+                lead (format "{\"version\":1,\"shape\":\"how\",\
 \"brief\":\"PROVIDER-FAIL %s\",\"members\":[{\"role\":\"a\",\"agent\":\
 \"%s\"}]}" failure agent))))
     (+agent-shell-pstack-panel-acp-test--lead-saw lead "TRIAGED 1")
