@@ -48,6 +48,11 @@
                    (pulsar--create-pulse (cons (point-min) (point-max)) 'pulsar-yellow)))
                :wk "buffer"))
 
+  (define-advice eval-region (:around (fn &rest args) clear-visual-state)
+    (unwind-protect (apply fn args)
+      (when (eq evil-state 'visual)
+        (evil-normal-state))))
+
   :init
   (use-package checkdoc
     :custom
@@ -62,13 +67,7 @@
 
   ;; Improve plist indentation
   (use-package +lisp-mode-patch
-    :after-call lisp-data-mode)
-
-  :custom
-  (define-advice eval-region (:around (fn &rest args) clear-visual-state)
-    (unwind-protect (apply fn args)
-      (when (eq evil-state 'visual)
-        (evil-normal-state)))))
+    :after-call lisp-data-mode))
 
 ;;; Data formats
 
