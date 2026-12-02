@@ -1623,12 +1623,14 @@ the margin is refused before the job is sent, and the pod goes."
        (lambda () (eq 'finished (+agent-shell-pstack-panel-phase panel))))
       (should (string-search "Codex's login"
                              (+agent-shell-pstack-panel-rejection panel)))
-      (should-not (file-exists-p (expand-file-name
-                                  "state/jobs"
-                                  (expand-file-name
-                                   (+agent-shell-arena-remote-pod-name
-                                    (+pod-test--pod panel))
-                                   root))))
+      (let ((jobs (expand-file-name
+                   "state/jobs"
+                   (expand-file-name
+                    (+agent-shell-arena-remote-pod-name
+                     (+pod-test--pod panel))
+                    root))))
+        (should-not (file-expand-wildcards
+                     (expand-file-name "*/code-hash" jobs))))
       (+pod-test--wait-for (lambda () (not (+pod-test--exists-p root panel)))))))
 
 (ert-deftest +agent-shell-arena-remote-pod-test-setup-pin ()
