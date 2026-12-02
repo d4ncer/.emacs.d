@@ -7,7 +7,7 @@
 ;;; Code:
 
 (require 'ert)
-(require 'config-test-support)
+(require 'test-support)
 (require 'cl-lib)
 (require '+agent-shell-arena-git)
 (require 'agent-shell-sandbox-test)

@@ -9,7 +9,7 @@
 ;;; Code:
 
 (require 'ert)
-(require 'config-test-support)
+(require 'test-support)
 (require 'cl-lib)
 (require '+agent-shell-arena-remote)
 
@@ -949,6 +949,7 @@ command holds a string matching a regexp."
                       :id "abc" :shape 'arena :phase 'submitting
                       :remote remote))
               (offered nil))
+         (ignore offered)
          (setf (+agent-shell-arena-remote-phase remote) 'submitting
                (+agent-shell-arena-remote-directory remote) scratch)
          (puthash "abc" panel +agent-shell-pstack-panel--panels)

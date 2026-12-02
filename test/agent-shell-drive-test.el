@@ -6,7 +6,7 @@
 ;;; Code:
 
 (require 'ert)
-(require 'config-test-support)
+(require 'test-support)
 (require 'cl-lib)
 (require '+agent-shell-drive)
 

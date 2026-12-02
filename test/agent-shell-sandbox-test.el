@@ -8,7 +8,7 @@
 
 (require 'ert)
 (require 'cl-lib)
-(require 'config-test-support)
+(require 'test-support)
 (require '+agent-shell-sandbox)
 (require 'server)
 

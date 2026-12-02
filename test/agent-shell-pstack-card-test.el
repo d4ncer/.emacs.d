@@ -7,7 +7,7 @@
 
 (require 'ert)
 (require 'cl-lib)
-(require 'config-test-support)
+(require 'test-support)
 (require '+agent-shell-pstack-card)
 
 (defmacro +agent-shell-pstack-card-test--with (&rest body)
@@ -294,24 +294,17 @@
         (should (equal source (agent-shell-markdown-reconstruct
                                (point-min) (point-max))))))))
 
-(ert-deftest +agent-shell-pstack-card-test-mode-and-bindings ()
+(ert-deftest +agent-shell-pstack-card-test-mode-hooks-and-rendering ()
   (let ((agent-shell-markdown-render-functions nil)
         (+agent-shell-pstack-panel-change-hook nil)
         (+agent-shell-pstack-card-mode nil))
     (unwind-protect
         (progn
-          (eval (+config-test-declaration "modules/mod-ai.el"
-                                          '+agent-shell-pstack-card) t)
+          (+agent-shell-pstack-card-mode 1)
           (should (memq #'+agent-shell-pstack-card--render-hook
                         agent-shell-markdown-render-functions))
           (should (memq #'+agent-shell-pstack-card--update-buffers
                         +agent-shell-pstack-panel-change-hook))
-          (should (eq #'+agent-shell-pstack-card-toggle-source
-                      (lookup-key +agent-shell-pstack-card-map (kbd "RET"))))
-          (should (eq #'+agent-shell-pstack-card-toggle-source
-                      (lookup-key +agent-shell-pstack-card-map [mouse-1])))
-          (should (eq #'+agent-shell-pstack-card-toggle-brief
-                      (lookup-key +agent-shell-pstack-card-map (kbd "TAB"))))
           (+agent-shell-pstack-card-test--with
             (with-temp-buffer
               (insert (agent-shell-markdown-convert

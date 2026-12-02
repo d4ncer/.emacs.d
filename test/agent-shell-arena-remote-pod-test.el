@@ -11,7 +11,7 @@
 ;;; Code:
 
 (require 'ert)
-(require 'config-test-support)
+(require 'test-support)
 (require 'cl-lib)
 (require '+agent-shell-arena-remote)
 
@@ -639,8 +639,7 @@ in the job tar alone, and never in a record or a command line."
   (+pod-test--with
     (with-temp-file (expand-file-name ".create-gate" root))
     (let* ((panel (funcall launch))
-           (remote (+pod-test--remote panel))
-           (released nil))
+           (remote (+pod-test--remote panel)))
       (+pod-test--wait-for
        (lambda () (file-exists-p (expand-file-name ".create-waiting" root))))
       (let ((saved (+agent-shell-arena-remote--read-json

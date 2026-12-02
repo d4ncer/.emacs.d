@@ -11,10 +11,7 @@
 (require '+agent-shell-pstack-panel nil t)
 (require '+agent-shell-pstack-panels nil t)
 (require '+agent-shell-egress)
-(require '+agent-shell-pstack-reload)
 (require 'agent-shell-sandbox-test)
-(require 'agent-shell-notify)
-
 (defun +agent-shell-pstack-panel-test--login (agent)
   "Return a :login reader of a synthetic AGENT login lasting a day."
   (lambda ()
@@ -1022,63 +1019,6 @@ the switcher's result."
                            (buffer-local-value
                             '+agent-shell-pstack-panel--mode-line lead)))))
 
-(ert-deftest +agent-shell-pstack-panel-test-display-and-notify ()
-  "Keep the lead in-panel through delivery and notify on its answer only."
-  (+agent-shell-pstack-panel-test--with
-    (let ((agent-shell-notify--states (make-hash-table :test #'eq))
-          (completion '((:event . turn-complete)
-                        (:data . ((:stop-reason . "end_turn")))))
-          ready-timer alerts)
-      (cl-letf* ((schedule (symbol-function 'run-at-time))
-                 ((symbol-function 'run-at-time)
-                  (lambda (delay repeat function &rest args)
-                    (if (equal delay 0.25)
-                        (setq ready-timer (lambda () (apply function args)))
-                      (apply schedule delay repeat function args))))
-                 ((symbol-function 'cancel-timer)
-                  (let ((cancel (symbol-function 'cancel-timer)))
-                    (lambda (timer) (when (timerp timer) (funcall cancel timer)))))
-                 ((symbol-function 'shell-maker-busy) (lambda () nil))
-                 ((symbol-function 'agent-shell-notify--title) (lambda (_) "Lead"))
-                 ((symbol-function 'agent-shell-notify-send)
-                  (lambda (_title body &rest _) (push body alerts))))
-        (should (eq 'ready (+agent-shell-pstack-panel-display-status lead)))
-        ;; Notify may subscribe before the panel's request handler.
-        (agent-shell-notify--handle lead completion)
-        (lead-event :kind 'turn-complete :session "s1"
-                    :text (+agent-shell-pstack-panel-test--message
-                           +agent-shell-pstack-panel-test--how))
-        (funcall ready-timer)
-        (should-not alerts)
-        (let* ((panel (car (+agent-shell-pstack-panel-list)))
-               (status (+agent-shell-pstack-panel-display-status lead)))
-          (should (eq 'ready (agent-shell-status :shell-buffer lead)))
-          (+agent-shell-pstack-panel-test--displays lead status)
-          (member-event "data-flow" :kind 'init-finished)
-          (member-event "data-flow" :kind 'turn-complete :text "A")
-          (member-event "risks" :kind 'init-finished)
-          (member-event "risks" :kind 'turn-complete :text "B")
-          (should (+agent-shell-pstack-panel-delivered panel))
-          (should (equal "panel (0/2)" status))
-          (setq status (+agent-shell-pstack-panel-display-status lead))
-          (should (equal "panel (2/2)" status))
-          (+agent-shell-pstack-panel-test--displays lead status)
-          ;; One delivered before delivery times were kept has started.
-          (let ((at (+agent-shell-pstack-panel-delivered-at panel)))
-            (setf (+agent-shell-pstack-panel-delivered-at panel) nil)
-            (should (eq 'ready (+agent-shell-pstack-panel-display-status lead)))
-            (setf (+agent-shell-pstack-panel-delivered-at panel) at))
-          (lead-event :kind 'input-submitted)
-          (agent-shell-notify--handle lead '((:event . input-submitted)))
-          (should (eq 'ready (+agent-shell-pstack-panel-display-status lead)))
-          (should (eq 'ready (agent-shell-status :shell-buffer lead)))
-          (lead-event :kind 'turn-complete :session "s1" :text "Answer")
-          (agent-shell-notify--handle lead completion)
-          (funcall ready-timer)
-          (should (equal '("Ready for input") alerts))
-          (should-not (buffer-local-value
-                       '+agent-shell-pstack-panel--mode-line lead)))))))
-
 (ert-deftest +agent-shell-pstack-panel-test-two-panel-display ()
   "Count all outstanding panels, including delivered follow-ups."
   (+agent-shell-pstack-panel-test--with
@@ -1244,31 +1184,6 @@ the switcher's result."
                                  :buffers buffers)))))))
           (kill-buffer ready)
           (kill-buffer busy))))))
-
-(ert-deftest +agent-shell-pstack-panel-test-no-panel-display ()
-  "Ordinary leads retain their status and ready alerts."
-  (+agent-shell-pstack-panel-test--with
-    (let ((agent-shell-notify--states (make-hash-table :test #'eq)) alerts pending)
-      (cl-letf (((symbol-function 'shell-maker-busy) (lambda () nil))
-                ((symbol-function 'run-at-time)
-                 (lambda (_delay _repeat function &rest args)
-                   (setq pending (lambda () (apply function args)))))
-                ((symbol-function 'agent-shell-notify--title) (lambda (_) "Lead"))
-                ((symbol-function 'agent-shell-notify-send)
-                 (lambda (_title body &rest _) (push body alerts))))
-        (lead-event :kind 'turn-complete :session "s1" :text "Done")
-        (should (eq 'ready (+agent-shell-pstack-panel-display-status lead)))
-        (should-not (+agent-shell-pstack-panel--mode-line-text lead))
-        (should (eq 'unchanged
-                    (+agent-shell-pstack-panel--read-shell-buffer
-                     (lambda (&rest _) 'unchanged) :buffers (list lead))))
-        (should (equal "activity"
-                       (with-current-buffer lead
-                         (+agent-shell-pstack-panel--busy-display "activity"))))
-        (agent-shell-notify--handle
-         lead '((:event . turn-complete) (:data . ((:stop-reason . "end_turn")))))
-        (funcall pending)
-        (should (equal '("Ready for input") alerts))))))
 
 (ert-deftest +agent-shell-pstack-panel-test-mode-line ()
   "Show member progress in the lead's mode line while its panel runs."
@@ -1563,21 +1478,6 @@ carries them over"))))
       (member-event "a" :kind 'init-finished)
       (member-event "a" :kind 'turn-complete :text "Still works")
       (should (string-match-p "Still works" (cdar sent))))))
-
-(ert-deftest +agent-shell-pstack-panel-test-schema-guard-carrying ()
-  "Leave every panel alone while `+agent-shell-pstack-reload' loads."
-  (+agent-shell-pstack-panel-test--with
-    (puthash "old" (record '+agent-shell-pstack-panel "old" 'how "b" 900)
-             +agent-shell-pstack-panel--panels)
-    (let ((+agent-shell-pstack-reload--carrying t)
-          (messages nil))
-      (cl-letf (((symbol-function 'message)
-                 (lambda (format &rest args)
-                   (push (apply #'format-message format args) messages))))
-        (load (locate-library "+agent-shell-pstack-panel.el") nil t t))
-      (should-not messages)
-      (should (gethash "old" +agent-shell-pstack-panel--panels))
-      (remhash "old" +agent-shell-pstack-panel--panels))))
 
 (defun +agent-shell-pstack-panel-test--arena (&rest fields)
   "Return an arena request with FIELDS, an alist overriding the defaults."
@@ -2189,6 +2089,7 @@ and `finish' (ROLE TEXT), which ends ROLE's turn with TEXT."
                         (+agent-shell-pstack-panel-test--arena)))
      (+agent-shell-pstack-panel-test--drain)
      (let ((panel (car (+agent-shell-pstack-panel-list))))
+       (ignore panel)
        (member-event "opus" :kind 'init-finished)
        (member-event "codex" :kind 'init-finished)
        (cl-flet ((finish (role text)
@@ -2897,39 +2798,6 @@ captured commit-opus$" (funcall text)))
     (+config-test-view-keeps-other-buffers
      #'+agent-shell-pstack-panels #'+agent-shell-pstack-panels--shown
      #'+agent-shell-pstack-panels--render #'+agent-shell-pstack-panels--refresh)))
-
-(ert-deftest +agent-shell-pstack-panel-test-view-member-plan ()
-  "Show a member's plan progress, and open its card on RET."
-  (require '+agent-shell-plans)
-  (+agent-shell-pstack-panel-test--with
-    (save-window-excursion
-      (lead-event :kind 'turn-complete :session "s1"
-                  :text (+agent-shell-pstack-panel-test--message
-                         +agent-shell-pstack-panel-test--how))
-      (let ((codex (nth 1 (nth 0 started))))
-        (unwind-protect
-            (progn
-              ;; Real members are agent shells, which the plans view lists.
-              (with-current-buffer codex (setq major-mode 'agent-shell-mode))
-              (+agent-shell-plans--note-notification
-               :state (list (cons :buffer codex))
-               :acp-notification
-               '((params . ((update . ((sessionUpdate . "plan")
-                                       (entries . [((content . "Read")
-                                                    (status . "completed"))
-                                                   ((step . "Trace the drive")
-                                                    (status . "in_progress"))])))))))
-              (+agent-shell-pstack-panels)
-              (goto-char (point-min))
-              (should (search-forward
-                       "      Plan       1/2 · Trace the drive\n" nil t))
-              (forward-line -1)
-              (+agent-shell-pstack-panels-visit)
-              (should (equal "*agent plans*" (buffer-name)))
-              (should (eq codex (+agent-shell-plans--shell))))
-          (remhash codex +agent-shell-plans--plans)
-          (when (get-buffer "*agent plans*")
-            (kill-buffer "*agent plans*")))))))
 
 (ert-deftest +agent-shell-pstack-panel-test-reflect-transcript ()
   "Brief reflect members with the lead's transcript, refusing a lead without."

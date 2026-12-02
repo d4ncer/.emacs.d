@@ -13,6 +13,10 @@
 (defvar +config-check-tests 0)
 (defconst +config-check-emacs (expand-file-name invocation-name invocation-directory))
 
+(declare-function +config-denylist-check "config-denylist")
+
+(declare-function +config-elpaca-bad-links "config-elpaca-links")
+
 (defun +config-check-process (name &rest arguments)
   "Run isolated Emacs ARGUMENTS for gate NAME."
   (with-temp-buffer
@@ -87,6 +91,7 @@
    "-l" "agent-shell-pstack-arena-trace-test"
    "-l" "config-compile-local-test" "-l" "flymake-posframe-test"
    "-l" "elisp-tools-test" "-l" "browse-at-remote-patch-test"
+   "-l" "config-pstack-test"
    "-f" "ert-run-tests-batch-and-exit")
   (+config-check-process "Package builds from shared checkouts"
                          "-l" "config-elpaca-guard-test"
@@ -102,17 +107,8 @@
   (+config-check-process "First input and file activation" "-l" "config-startup-test")
   (+config-check-process "File finder loading" "-l" "project-files-startup-test")
   (+config-check-process "File finder tests and compilation" "-l" "run-project-files")
-  (+config-check-process "pstack panels over ACP" "-l" "run-agent-shell-pstack")
-  (+config-check-process "Sandboxed shells over ACP"
-                         "-l" "run-agent-shell-sandbox")
-  (+config-check-process "pstack arenas over ACP"
-                         "-l" "run-agent-shell-pstack-arena")
-  (+config-check-process "pstack delegates over ACP"
-                         "-l" "run-agent-shell-pstack-delegate")
-  (+config-check-process "Remote pstack arenas over ACP"
-                         "-l" "run-agent-shell-pstack-arena-remote")
-  (+config-check-process "Remote pstack delegates over ACP"
-                         "-l" "run-agent-shell-pstack-remote-delegate")
+  (+config-check-process "Standalone pstack package and ACP fixtures"
+                         "-l" "run-pstack-package")
   (+config-check-process "agent-shell workarounds over ACP" "-l" "run-agent-shell-perf")
   (+config-check-process "Helper compilation" "-l" "config-compile-test")
   (princ (format "All configuration gates passed; %d ERT tests.\n" +config-check-tests)))

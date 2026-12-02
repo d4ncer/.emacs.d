@@ -8,7 +8,7 @@
 ;;; Code:
 
 (require 'ert)
-(require 'config-test-support)
+(require 'test-support)
 (require 'cl-lib)
 (require '+agent-shell-egress)
 
@@ -25,6 +25,7 @@
                     :tmp (expand-file-name "tmp" directory)))
           (identity (list :panel "p1" :arena "p1-a1" :role "opus"
                           :kind 'candidate)))
+     (ignore sandbox identity)
      (unwind-protect (progn ,@body)
        (delete-directory directory t))))
 

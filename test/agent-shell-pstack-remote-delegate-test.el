@@ -10,7 +10,7 @@
 ;;; Code:
 
 (require 'ert)
-(require 'config-test-support)
+(require 'test-support)
 (require 'cl-lib)
 (require '+agent-shell-arena-remote)
 
@@ -947,6 +947,7 @@ transcript, small bounds, and `remote', a laptop record caching it."
                      :directory laptop
                      :host (+agent-shell-arena-remote--make-host
                             :kind 'local :name scratch))))
+       (ignore recorder)
        (make-directory laptop t)
        (puthash "abc-1" remote +agent-shell-arena-remote--arenas)
        (unwind-protect (progn ,@body)
