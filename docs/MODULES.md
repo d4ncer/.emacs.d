@@ -66,8 +66,9 @@ The authoritative order is the sequence of requires in `init.el`.
   removes dispatchers after success and releases its recursion guard on error.
 - First input enables completion. First file or buffer use enables deferred
   editor services. Opening a source file does not activate Org or Vulpea.
-- Org files and commands activate Org. Agenda and note commands activate their
-  required integrations. The personal `+life` library is loaded with Vulpea.
+- Org files and commands activate Org. Agenda and note commands load Vulpea.
+  The agenda reads the inbox and active initiatives directly from the local
+  note collection, with no separate service.
 - Agent-shell notifications, Mermaid, the pstack guard and pstack panels
   activate with agent-shell. Math rendering waits for its backend and uses
   `agent-shell-mode-hook`. See `docs/AGENT-SHELL-PSTACK.md` for pstack.

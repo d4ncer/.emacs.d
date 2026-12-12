@@ -271,10 +271,6 @@
                 (consult-ripgrep org-directory))
               :wk "search (org)")
    "ov" '(org-tags-view :wk "search by tag")
-   "ow" '(+life/workflows :wk "workflows")
-   "oo" '(+life/oracle :wk "oracle")
-   "oA" '(+life/agenda-person :wk "agenda (person)")
-   "oC" '(+life/invalidate-agenda-cache :wk "clear agenda cache")
    "oy" (list (defun +org-agenda-past ()
                 (interactive)
                 (org-agenda nil "y"))
@@ -282,18 +278,7 @@
 
    ;; Capture
    "ok"  '(nil :wk "capture")
-   "oki" '(+life/capture-initiative :wk "initiative")
-   "okp" '(+life/capture-person :wk "person")
-   "oko" '(+life/capture-org :wk "org/team")
-   "okd" '(+life/capture-idea :wk "idea")
    "okk" '((lambda () (interactive) (org-capture nil "i")) :wk "inbox")
-
-   ;; Zoom views
-   "oz"  '(nil :wk "zoom")
-   "ozp" '(+life/view-pillars :wk "pillars")
-   "ozg" '(+life/view-goals :wk "goals")
-   "ozr" '(+life/view-projects :wk "projects")
-   "ozt" '(+life/view-today :wk "today")
 
    ;; Clock (global)
    "oc"  '(nil :wk "clock")

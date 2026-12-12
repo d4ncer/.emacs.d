@@ -20,10 +20,10 @@ Org brain that never forgets. Just like me.
 - Clone to `~/.emacs.d` and start Emacs. Elpaca installs everything first run.
 - Missing grammar? Tree-sitter asks first. Manners.
 - Language servers and formatters are BYO. I'm psychic, not a package manager.
-- Personal bits live in `~/life/elisp/` and an optional `~/private/`.
-- Set `+site-lisp-directory` or `+private-config-directory` before bootstrap to
-  move them. `nil` turns off the private config.
-- The agenda workflow needs the external `+life` library. Don't ask.
+- Personal bits live in an optional `~/private/`. Set `+private-config-directory`
+  before bootstrap to move it or `nil` to turn it off. Set `+site-lisp-directory`
+  to opt into additional local libraries.
+- Org lives in `~/org-home/`. Vulpea keeps its index in `var/vulpea.db`.
 - Native builds, grammars and update steps:
   [dependency setup and updates](docs/DEPENDENCIES.md).
 

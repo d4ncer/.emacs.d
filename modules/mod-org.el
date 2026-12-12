@@ -134,17 +134,8 @@ If no link at point, prompt to insert a vulpea note link [v] or org link [o]."
     "s" '(org-schedule :wk "schedule")
     "i" '(vulpea-insert :wk "insert link (note)")
     "l" '(+org/link-dwim :wk "link dwim")
-    "r" '(+life/refile :wk "refile to initiative")
+    "r" '(org-refile :wk "refile")
     "S" '(+org/insert-screenshot :wk "screenshot")
-
-    "n"  '(nil :wk "navigate")
-    "np" '(+life/go-to-parent :wk "go to parent")
-    "nc" '(+life/show-children :wk "show children")
-    "ns" '(+life/show-stakeholders :wk "stakeholders")
-    "nS" '(+life/set-initiative-status :wk "set status")
-    "na" '(+life/add-stakeholder :wk "add stakeholder")
-    "nr" '(+life/remove-stakeholder :wk "remove stakeholder")
-    "ni" '(+life/person-initiatives :wk "person initiatives")
 
     "k"  '(nil :wk "clock")
     "ki" '(org-clock-in :wk "clock in")
@@ -152,28 +143,39 @@ If no link at point, prompt to insert a vulpea note link [v] or org link [o]."
 
     "j"  '(nil :wk "journal")
     "jn" '(vulpea-journal-next :wk "next journal")
-    "jp" '(vulpea-journal-previous :wk "prev journal")
-
-    "p" '(+life/process-note :wk "process note")
-    "b" '(+life/request-briefing :wk "request briefing")
-
-    "D"  '(nil :wk "done")
-    "Dr" '(+life/review-done :wk "review done")
-    "Da" '(+life/archive-done :wk "archive done")))
+    "jp" '(vulpea-journal-previous :wk "prev journal")))
 
 ;;; Org Agenda
 
 (use-package org-agenda
   :after org
   :preface
-  (defun +life/--skip-scheduled-or-deadlined ()
+  (defun +org--agenda-files (inbox)
+    "Return INBOX and non-terminal initiative notes, without duplicates."
+    (delete-dups
+     (cons inbox
+           (cl-loop for note in (vulpea-db-query-by-tags-every '("initiative"))
+                    unless (member (vulpea-note-meta-get note "status")
+                                   '("complete" "abandoned"))
+                    collect (vulpea-note-path note)))))
+
+  (defun +org--agenda-category ()
+    "Prefer the note title over a filename as the agenda category."
+    (let ((category (org-get-category)))
+      (truncate-string-to-width
+       (or (and buffer-file-name (equal category (file-name-base buffer-file-name))
+                (vulpea-buffer-prop-get "title"))
+           category "")
+       24 nil ?\s)))
+
+  (defun +org--skip-scheduled-or-deadlined ()
     "Skip entries that are scheduled or have a deadline."
     (let ((subtree-end (save-excursion (org-end-of-subtree t))))
       (when (or (org-get-scheduled-time (point))
                 (org-get-deadline-time (point)))
         subtree-end)))
 
-  (defun +life/agenda-delete-empty-blocks ()
+  (defun +org--agenda-delete-empty-blocks ()
     "Remove empty agenda blocks."
     (setq buffer-read-only nil)
     (save-excursion
@@ -213,10 +215,10 @@ If no link at point, prompt to insert a vulpea note link [v] or org link [o]."
      (tags urgency-down category-keep)
      (search category-keep)))
   (org-agenda-prefix-format
-   '((agenda . " %i %(+life/agenda-category 24)%?-24t% s")
-     (todo   . " %i %(+life/agenda-category 24) ")
-     (tags   . " %i %(+life/agenda-category 24) ")
-     (search . " %i %(+life/agenda-category 24) ")))
+   '((agenda . " %i %(+org--agenda-category)%?-24t% s")
+     (todo   . " %i %(+org--agenda-category) ")
+     (tags   . " %i %(+org--agenda-category) ")
+     (search . " %i %(+org--agenda-category) ")))
   (org-agenda-custom-commands
    `((" " "General"
       ((alltodo ""
@@ -224,7 +226,7 @@ If no link at point, prompt to insert a vulpea note link [v] or org link [o]."
                  (org-agenda-files (list ,org-default-notes-file))))
        (todo "NEXT|TODO"
              ((org-agenda-overriding-header "Unplanned NEXT/TODO")
-              (org-agenda-skip-function #'+life/--skip-scheduled-or-deadlined)))
+              (org-agenda-skip-function #'+org--skip-scheduled-or-deadlined)))
        (todo "WAITING"
              ((org-agenda-overriding-header "Waiting")))
        (agenda "" ((org-agenda-span 'week)
@@ -251,13 +253,11 @@ If no link at point, prompt to insert a vulpea note link [v] or org link [o]."
     "," '(org-agenda-priority :wk "priority")
     "s" '(org-agenda-schedule :wk "schedule")
     "t" '(org-agenda-todo :wk "todo status")
-    "r" '(+life/agenda-refile :wk "refile"))
+    "r" '(org-agenda-refile :wk "refile"))
   (defun +org--update-agenda-files (&rest _)
-    "Ensure vulpea/+life are loaded and update agenda files."
-    (unless (featurep '+life)
-      (require 'vulpea)
-      (require '+life))
-    (+life/agenda-files-update))
+    "Refresh the agenda from the local Vulpea index."
+    (require 'vulpea)
+    (setq org-agenda-files (+org--agenda-files org-default-notes-file)))
   (advice-add 'org-agenda :before #'+org--update-agenda-files)
   (define-advice org-agenda-prepare-buffers
       (:around (orig-fn files) suppress-expensive-hooks)
@@ -268,7 +268,7 @@ not git status, visual pulsing, treesit grammars, or direnv."
           (pulsar-global-mode nil)
           (envrc-global-mode nil))
       (funcall orig-fn files)))
-  (add-hook 'org-agenda-finalize-hook #'+life/agenda-delete-empty-blocks)
+  (add-hook 'org-agenda-finalize-hook #'+org--agenda-delete-empty-blocks)
   (evil-set-initial-state 'org-agenda-mode 'normal)
   (with-eval-after-load 'doom-modeline
     (doom-modeline-def-segment +agenda-info
@@ -291,26 +291,13 @@ not git status, visual pulsing, treesit grammars, or direnv."
   :ensure t
   :commands (vulpea-find vulpea-insert vulpea-buffer-tags-get
                          vulpea-buffer-tags-add vulpea-buffer-tags-remove
-                         vulpea-db-sync-full-scan
-                         +life/capture-initiative +life/capture-person
-                         +life/capture-org +life/capture-idea
-                         +life/view-pillars +life/view-goals
-                         +life/view-projects +life/view-today
-                         +life/go-to-parent +life/show-children
-                         +life/show-stakeholders +life/set-initiative-status
-                         +life/add-stakeholder
-                         +life/remove-stakeholder +life/person-initiatives
-                         +life/refresh-agenda-files +life/invalidate-agenda-cache
-                         +life/refile +life/agenda-refile +life/agenda-person
-                         +life/process-note +life/request-briefing +life/oracle
-                         +life/workflows
-                         +life/review-done +life/archive-done)
+                         vulpea-db-sync-full-scan)
   :custom
   (vulpea-default-notes-directory (file-name-concat org-directory "roam"))
-  (vulpea-db-location (expand-file-name "~/life/internals/vulpea.db"))
+  (vulpea-db-sync-directories (list org-directory))
+  (vulpea-db-location (expand-file-name "var/vulpea.db" user-emacs-directory))
   :config
-  (vulpea-db-autosync-mode 1)
-  (require '+life))
+  (vulpea-db-autosync-mode 1))
 
 (use-package vulpea-journal
   :ensure t

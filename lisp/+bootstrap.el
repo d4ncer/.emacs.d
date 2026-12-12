@@ -10,7 +10,7 @@
 (defvar +lisp-dir nil)
 (defvar +ligatures-dir nil)
 (defvar +templates-dir nil)
-(defvar +site-lisp-directory (expand-file-name "~/life/elisp/"))
+(defvar +site-lisp-directory nil)
 
 (defun +bootstrap-setup (&optional directory)
   "Set up the configuration rooted at DIRECTORY, or `user-emacs-directory'."

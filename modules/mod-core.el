@@ -65,7 +65,7 @@
 ;;; Global directory variables
 
 (defvar +cloud-dir (format "/Users/%s/Library/Mobile Documents/com~apple~CloudDocs/rkdev" user-login-name))
-(defvar org-directory (expand-file-name "~/life/org"))
+(defvar org-directory (expand-file-name "~/org-home"))
 (defvar org-default-notes-file (file-name-concat org-directory "roam/20220128063937-inbox.org"))
 
 ;;; Expensive package check

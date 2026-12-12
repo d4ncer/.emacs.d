@@ -54,5 +54,30 @@
                                           'keychain-environment) t)))
       (should (equal (nreverse events) '(shell keychain))))))
 
+(declare-function make-vulpea-note "vulpea-note" (&rest args))
+
+(ert-deftest +config-activation-org-standalone ()
+  (should-not +site-lisp-directory)
+  (require 'vulpea-note)
+  (let* ((agenda (+config-test-declaration "modules/mod-org.el" 'org-agenda))
+         (files (seq-find (lambda (form)
+                            (and (eq (car-safe form) 'defun)
+                                 (eq (cadr form) '+org--agenda-files)))
+                          agenda)))
+    (should files)
+    (cl-letf (((symbol-function 'vulpea-db-query-by-tags-every)
+               (lambda (tags)
+                 (should (equal tags '("initiative")))
+                 (list (make-vulpea-note :path "paused"
+                                         :meta '(("status" "paused")))
+                       (make-vulpea-note :path "done"
+                                         :meta '(("status" "complete")))
+                       (make-vulpea-note :path "dropped"
+                                         :meta '(("status" "abandoned")))
+                       (make-vulpea-note :path "untagged-status")
+                       (make-vulpea-note :path "paused")))))
+      (should (equal (funcall (eval (cons 'lambda (cddr files)) t) "inbox")
+                     '("inbox" "paused" "untagged-status"))))))
+
 (provide 'config-activation-test)
 ;;; config-activation-test.el ends here
