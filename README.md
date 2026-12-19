@@ -10,7 +10,7 @@ Org brain that never forgets. Just like me.
 - Apheleia formats, Magit commits. Magit is the Gus of Git. Reliable. Fancy.
 - Batppuccin, Doom Modeline, Pulsar: latte by day, mocha by night. It follows macOS.
 - Org, Vulpea, Vulpea Journal, Vulpea UI, Citar: notes and references. Case files.
-- gptel and agent-shell, with pstack panels.
+- agent-shell, with pstack panels and plans.
 - Elpaca tracks latest upstream. Grammars too. Living on the edge, son.
 
 ## Setup
@@ -32,6 +32,8 @@ Org brain that never forgets. Just like me.
 - `SPC` leads in normal and motion state. `C-SPC` in insert state.
 - `,` is the local leader. Which-key reads your mind so I don't have to.
 - `SPC pf` project files. `SPC /` project search. `SPC gs` Magit.
+- `SPC bs` Consult buffers. `SPC sj` Avy jump. `SPC cf` format.
+- `SPC .` toggles agent-shell. `SPC l` leads to [agent tools](docs/AGENT-SHELL-PSTACK.md#layer-3-views).
 
 ## Proving it
 

@@ -101,7 +101,6 @@
     gited
     gnus
     go-mode
-    gptel
     grep
     guix
     hackernews

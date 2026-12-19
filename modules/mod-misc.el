@@ -42,7 +42,6 @@
           compilation-mode-hook
           help-mode-hook
           shell-command-mode-hook
-          gptel-mode-hook
           )
          . hide-mode-line-mode))
 

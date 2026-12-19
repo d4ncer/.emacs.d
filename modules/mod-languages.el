@@ -38,6 +38,7 @@
   :config
   (+local-leader-set-key 'emacs-lisp-mode-map
     "e" '(nil :which-key "eval")
+    "ee" '(+elisp-eval-dwim :wk "dwim")
     "es" '(eval-last-sexp :wk "last sexp")
     "eb" (list (defun +eval-buffer ()
                  (interactive)
@@ -59,11 +60,7 @@
     (checkdoc-force-docstrings-flag nil))
 
   (use-package +elisp
-    :general (:keymaps 'emacs-lisp-mode-map "C-c C-c" #'+elisp-eval-dwim)
-
-    :config
-    (+local-leader-set-key 'emacs-lisp-mode-map
-      "ee" '(+elisp-eval-dwim :wk "dwim")))
+    :general (:keymaps 'emacs-lisp-mode-map "C-c C-c" #'+elisp-eval-dwim))
 
   ;; Improve plist indentation
   (use-package +lisp-mode-patch

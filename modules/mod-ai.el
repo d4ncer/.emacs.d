@@ -1,127 +1,15 @@
-;;; mod-ai.el --- AI integration (gptel) -*- lexical-binding: t; -*-
+;;; mod-ai.el --- Agent shells and pstack -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2025 Raghuvir Kasturi
 ;; Author: Raghuvir Kasturi <raghuvir.kasturi@gmail.com>
 
 ;;; Commentary:
-;; This module contains AI integration configuration including:
-;; - gptel for LLM interactions (Claude integration)
-;; - Custom helper functions for code explanation and error analysis
+;; Configure agent-shell, pstack, plans and conversation rendering.
 
 ;;; Code:
 
 (eval-and-compile
   (require '+corelib))
-
-;;; GPtel - LLM integration
-
-(use-package gptel :ensure t
-  ;; Provides LLM integrations.
-  :demand t
-  :hook (gptel-mode-hook . visual-line-mode)
-  :general (:states 'visual "RET" #'gptel-rewrite)
-  :init
-  (defun +gptel-send ()
-    (interactive)
-    (unless (region-active-p)
-      (goto-char (line-end-position)))
-    (gptel-send)
-    (evil-normal-state))
-  (defun +gptel-go-to-insert ()
-    "Go to end of buffer and enter evil insert state."
-    (interactive)
-    (goto-char (point-max))
-    (backward-char)
-    (evil-insert-state))
-
-  (defmacro +gptel-request-with-buffer (prompt response-buffer-name &rest body)
-    "Make a gptel request with PROMPT, displaying response in RESPONSE-BUFFER-NAME.
-BODY is executed to prepare the response buffer."
-    `(let ((response-buffer (get-buffer-create ,response-buffer-name)))
-       (with-current-buffer response-buffer
-         (let ((inhibit-read-only t))
-           (visual-line-mode 1)
-           (markdown-ts-mode)
-           (goto-char (point-max))
-           (unless (bobp)
-             (insert "\n\n" (make-string 40 ?-) "\n\n"))
-           ,@body)
-         (read-only-mode 1))
-       (display-buffer response-buffer)
-       (gptel-request ,prompt
-         :callback (lambda (response _info)
-                     (when (stringp response)
-                       (with-current-buffer response-buffer
-                         (let ((inhibit-read-only t))
-                           (goto-char (point-max))
-                           (insert response)))))
-         :buffer response-buffer
-         :stream t)))
-
-  (defun +gptel-explain-code ()
-    "Explain the selected code using gptel, with language inference from major mode."
-    (interactive)
-    (unless (region-active-p)
-      (user-error "No region selected. Please select code to explain"))
-    (let* ((code (buffer-substring-no-properties (region-beginning) (region-end)))
-           (language (or (when (symbolp major-mode)
-                           (replace-regexp-in-string "-mode$" "" (symbol-name major-mode)))
-                         "text"))
-           (prompt (format "Please explain this %s code:\n\n```%s\n%s\n```"
-                           language language code)))
-      (+gptel-request-with-buffer prompt "*gptel-response*")))
-
-  (defun +gptel-explain-emacs-error ()
-    "Explain the selected emacs error message and offer suggestions to fix."
-    (interactive)
-    (unless (region-active-p)
-      (user-error "No region selected. Please select an error message to explain"))
-    (let* ((error-text (buffer-substring-no-properties (region-beginning) (region-end)))
-           (prompt (format "Please explain this Emacs error message and provide suggestions to fix it:\n\n```\n%s\n```\n\nPlease include:\n1. What this error means\n2. Common causes\n3. Step-by-step solutions\n4. Prevention tips"
-                           error-text)))
-      (+gptel-request-with-buffer prompt "*gptel-response*")))
-
-  :general
-  (:keymaps 'gptel-mode-map :states '(normal insert)
-            "C-c C-s" #'+gptel-send
-            "A" #'+gptel-go-to-insert)
-  :custom
-  (gptel-model 'claude-sonnet-4-20250514)
-  (gptel-default-mode 'org-mode)
-  (gptel-use-header-line t)
-  :config
-  (alist-set! gptel-prompt-prefix-alist 'org-mode "* ")
-  (setq-hook! 'gptel-mode-hook
-    org-pretty-entities-include-sub-superscripts nil)
-
-  (setq gptel-backend
-        (gptel-make-anthropic "Claude"
-          :stream t
-          :key (lambda ()
-                 (auth-source-pick-first-password :host "api.anthropic.com"))))
-
-  (add-hook 'gptel-mode-hook 'evil-insert-state)
-
-  ;; Prevent transient from creating extra windows due to conflicts with custom
-  ;; display-buffer rules. See:
-  ;; https://github.com/magit/transient/discussions/358
-  (setq transient-display-buffer-action
-        '(display-buffer-below-selected
-          (dedicated . t)
-          (inhibit-same-window . t)))
-
-  ;; Pulse the part of the buffer being sent to the LLM.
-
-  (define-advice gptel-send (:after (&optional show-transient) pulse)
-    (when (bound-and-true-p pulsar-mode)
-      (unless show-transient
-        (let ((pulsar-region-face 'pulsar-green))
-          (cond ((region-active-p)
-                 (pulsar-pulse-region))
-                ((and gptel-mode (org-at-heading-p))
-                 (pulsar-pulse-line-green))
-                (t
-                 (pulsar--create-pulse (cons (point-min) (point)) 'pulsar-green))))))))
 
 ;;; agent-shell - ACP agent client (Claude Code, Gemini, etc.)
 
@@ -130,8 +18,13 @@ BODY is executed to prepare the response buffer."
 ;; modal behavior locally so that normal state is for navigating responses and
 ;; A returns to the live prompt.
 
+(autoload '+agent-shell-plans "+agent-shell-plans" nil t)
+
+(autoload '+agent-shell-pstack-panels "+agent-shell-pstack-panels" nil t)
+
 (use-package agent-shell
   :ensure t
+  :commands agent-shell-switch-buffer
   :custom
   (agent-shell-openai-default-model-id "gpt-6.1-sol")
   (agent-shell-agent-configs
@@ -234,6 +127,24 @@ With prefix ARG, preserve `agent-shell' prefix behavior."
 
   :hook (agent-shell-mode-hook . +agent-shell-setup-evil)
   :general
+  (:states '(normal motion) :prefix ","
+   ;; These commands belong to several local libraries, not agent-shell.
+   :no-autoload t
+   :keymaps '(agent-shell-mode-map +agent-shell-plans-mode-map
+              +agent-shell-pstack-panels-mode-map
+              +agent-shell-egress-summary-mode-map
+              +agent-shell-arena-remote-transcript-mode-map
+              +agent-shell-pstack-arena-trace-mode-map)
+   "b" '(agent-shell-switch-buffer :wk "switch shell")
+   "l" '(+agent-shell-plans :wk "plans")
+   "p" '(+agent-shell-pstack-panels :wk "panels")
+   "g" '(+agent-shell-egress-summary :wk "egress summary")
+   "t" '(+agent-shell-pstack-arena-trace :wk "trace command"))
+  (:states '(normal motion) :prefix "," :keymaps 'agent-shell-mode-map
+   :no-autoload t
+   "s" '(+agent-shell-pstack-mode :wk "toggle pstack")
+   "m" '(+agent-shell-mermaid-refresh :wk "refresh diagrams")
+   "r" '(+agent-shell-pstack-card-refresh :wk "refresh cards"))
   (:keymaps 'agent-shell-mode-map :states 'insert
             "RET" #'newline
             "TAB" #'self-insert-command
@@ -254,7 +165,7 @@ With prefix ARG, preserve `agent-shell' prefix behavior."
                 #'agent-shell-ui-toggle-fragment)
     (define-key agent-shell-ui-fragment-map (kbd "s-<return>")
                 #'agent-shell-ui-toggle-fragment))
-  ;; Start in insert state, ready to type a prompt (as with gptel).
+  ;; Start in insert state, ready to type a prompt.
   (evil-set-initial-state 'agent-shell-mode 'insert))
 
 (use-package agent-shell-notify
@@ -302,6 +213,9 @@ With prefix ARG, preserve `agent-shell' prefix behavior."
            "l" '(+agent-shell-pstack-panel-log :wk "lead request log")
            "?" '(+agent-shell-pstack-panels-keys :wk "keys here")
            "TAB" #'magit-section-cycle
+           "C-n" #'magit-section-forward
+           "C-p" #'magit-section-backward
+           "^" #'magit-section-up
            "<tab>" #'magit-section-cycle
            "n" #'magit-section-forward
            "p" #'magit-section-backward
@@ -326,7 +240,11 @@ With prefix ARG, preserve `agent-shell' prefix behavior."
   :demand t
   :general
   (:keymaps 'agent-shell-mode-map
-            "C-c L" '(+agent-shell-plans :wk "agent plans"))
+            "C-c L" '(+agent-shell-plans :wk "agent plans")))
+
+(use-package +agent-shell-plans-view
+  :ensure nil
+  :general-config
   (:states '(normal motion) :keymaps '+agent-shell-plans-mode-map
            "RET" #'+agent-shell-plans-visit
            "<return>" #'+agent-shell-plans-visit
@@ -339,7 +257,7 @@ With prefix ARG, preserve `agent-shell' prefix behavior."
            "M-n" #'magit-section-forward-sibling
            "M-p" #'magit-section-backward-sibling
            "^" #'magit-section-up
-           "g" #'revert-buffer
+           "gr" #'revert-buffer
            "q" #'quit-window
            "?" '(+agent-shell-plans-keys :wk "keys here")))
 
@@ -347,12 +265,22 @@ With prefix ARG, preserve `agent-shell' prefix behavior."
   :ensure nil
   :after +agent-shell-pstack-panel
   :demand t
+  :general
+  (:states '(normal motion)
+   :keymaps '+agent-shell-arena-remote-transcript-mode-map
+   "gr" #'+agent-shell-arena-remote-transcript-refresh
+   "q" #'quit-window)
   :config
   (+agent-shell-arena-remote-mode 1))
 
 (use-package +agent-shell-egress-summary
   :ensure nil
-  :commands (+agent-shell-egress-summary))
+  :commands +agent-shell-egress-summary
+  :general
+  (:states '(normal motion) :keymaps '+agent-shell-egress-summary-mode-map
+           "gr" #'revert-buffer
+           "e" #'+agent-shell-egress-summary-export
+           "q" #'quit-window))
 
 (use-package +agent-shell-pstack-arena-trace
   :ensure nil

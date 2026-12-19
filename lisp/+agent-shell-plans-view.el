@@ -109,7 +109,7 @@ then how the proposal was answered."
   "C-n" #'magit-section-forward
   "C-p" #'magit-section-backward
   "TAB" #'magit-section-cycle
-  "g" #'revert-buffer
+  "g r" #'revert-buffer
   "q" #'quit-window
   "?" #'+agent-shell-plans-keys)
 
@@ -136,7 +136,7 @@ then how the proposal was answered."
      ("TAB" "Cycle" "folded, children, everything"
       magit-section-cycle))
     ("Manage"
-     ("g" "Refresh" "the whole view" revert-buffer))))
+     ("gr" "Refresh" "the whole view" revert-buffer))))
 
 (defun +agent-shell-plans--insert-actions ()
   "Insert the view's single Actions block."
@@ -629,7 +629,7 @@ folded excerpt; its documents follow, each folded."
                    (action "RET     Run this action\n") (t "")))
       (princ "TAB     Cycle folded, children shown, everything shown\nn / p   Next or previous item\n")
       (princ "C-n C-p Next or previous item\nM-n M-p Next or previous sibling\n")
-      (princ "^       Parent section\ng       Refresh the whole view\n")
+      (princ "^       Parent section\ngr      Refresh the whole view\n")
       (princ "q       Quit the view\n?       Keys here\n"))))
 
 (provide '+agent-shell-plans-view)

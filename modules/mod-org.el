@@ -37,7 +37,7 @@
                      "S-TAB" #'org-shifttab
                      "gb" #'org-mark-ring-goto)
   (:keymaps 'org-mode-map :states 'insert
-            "C-i" #'+org/link-dwim)
+            "<C-i>" #'+org/link-dwim)
   (:keymaps 'org-read-date-minibuffer-local-map
             "C-j" (lambda () (interactive) (org-eval-in-calendar '(calendar-forward-day 1)))
             "C-k" (lambda () (interactive) (org-eval-in-calendar '(calendar-backward-day 1))))
@@ -134,6 +134,7 @@ If no link at point, prompt to insert a vulpea note link [v] or org link [o]."
     "s" '(org-schedule :wk "schedule")
     "i" '(vulpea-insert :wk "insert link (note)")
     "l" '(+org/link-dwim :wk "link dwim")
+    "f" '(+org-format-buffer :wk "format buffer")
     "r" '(org-refile :wk "refile")
     "S" '(+org/insert-screenshot :wk "screenshot")
 
@@ -146,6 +147,13 @@ If no link at point, prompt to insert a vulpea note link [v] or org link [o]."
     "jp" '(vulpea-journal-previous :wk "prev journal")))
 
 ;;; Org Agenda
+
+(use-package org-clock
+  :commands (org-clock-in-last org-clock-out org-resolve-clocks
+                               org-clock-goto org-clock-cancel))
+
+(use-package org-capture
+  :commands org-capture-goto-last-stored)
 
 (use-package org-agenda
   :after org

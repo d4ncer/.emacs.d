@@ -1,4 +1,4 @@
-;;; mod-nav.el --- Navigation tools (avy, ace-window) -*- lexical-binding: t; -*-
+;;; mod-nav.el --- Avy navigation -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2025 Raghuvir Kasturi
 ;; Author: Raghuvir Kasturi <raghuvir.kasturi@gmail.com>
@@ -6,7 +6,6 @@
 ;;; Commentary:
 ;; This module contains navigation tool configuration including:
 ;; - avy (jump navigation with custom actions and pulsar integration)
-;; - ace-window (window jumping)
 ;; - Custom avy actions from +avy.el
 
 ;;; Code:
@@ -77,19 +76,6 @@
   ;; loaded in the editing session.
   :init
   (function-put '+with-clean-up-in-starting-buffer-and-window 'lisp-indent-function 1))
-
-;; Use +/- to mark syntactic elements with tree-sitter. However, if I don't have
-;; a selection, make - call avy.
-;; (general-define-key :states '(normal motion)
-;;                     "-" (general-predicate-dispatch #'avy-goto-char-timer
-;;                           (region-active-p) #'expreg-contract)
-;;                     "+" #'+expreg-expand-dwim)
-
-;;; Ace-window - Window navigation
-
-(use-package ace-window :ensure t
-  ;; Jump to specific windows
-  :general ("M-o" #'ace-window))
 
 (provide 'mod-nav)
 ;;; mod-nav.el ends here

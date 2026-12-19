@@ -50,11 +50,11 @@ BEG and END are the bounds of the active region."
       (call-interactively #'xref-find-references)))
 
   (defun +select-non-empty-line ()
+    "Select this line from its first nonblank character, if any."
     (interactive)
     (back-to-indentation)
-    (set-mark (point))
-    (end-of-line)
-    (backward-char 1))
+    (unless (eolp)
+      (evil-visual-char (point) (line-end-position))))
 
   :general-config
   (:states 'emacs "ESC ESC" #'evil-normal-state)
@@ -70,8 +70,7 @@ BEG and END are the bounds of the active region."
            "C-j" #'evil-scroll-page-down
            "C-k" #'evil-scroll-page-up)
   (:states '(insert normal emacs)
-           "M-." #'xref-find-definitions
-           "C-x RET" #'insert-char)
+           "M-." #'xref-find-definitions)
   ;; `comment-indent-new-line' is a nicer default--it inserts comment delimiters
   ;; for you when you do a newline in a comment. However, it breaks
   ;; electric-pair's special newline padding functionality, so only call it if

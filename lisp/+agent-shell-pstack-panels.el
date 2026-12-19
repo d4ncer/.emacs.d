@@ -237,7 +237,10 @@ and an unread one delivered a follow-up you have not read.")
   "R" #'+agent-shell-pstack-panels-return
   "l" #'+agent-shell-pstack-panel-log
   "TAB" #'magit-section-cycle
-  "g" #'revert-buffer
+  "C-n" #'magit-section-forward
+  "C-p" #'magit-section-backward
+  "^" #'magit-section-up
+  "g r" #'revert-buffer
   "?" #'+agent-shell-pstack-panels-keys)
 
 (define-derived-mode +agent-shell-pstack-panels-mode magit-section-mode
@@ -396,14 +399,14 @@ workspace's list them, unless ALL."
                                             (oref section value))
                                            :origin))))))
      (when (eq type 'pstack-panels)
-       (list (cons "g" "refresh") (cons "D" "clear delivered panels"))))))
+       (list (cons "gr" "refresh") (cons "D" "clear delivered panels"))))))
 
 (defconst +agent-shell-pstack-panels--general-keys
   '(("TAB" . "cycle the section: folded, children, everything")
-    ("n p" . "next or previous section")
+    ("n p C-n C-p" . "next or previous section")
     ("M-n M-p" . "next or previous section at the same level")
     ("^" . "parent section")
-    ("g" . "refresh")
+    ("gr" . "refresh")
     ("D" . "clear delivered panels")
     ("R" . "return a checkout switched to a result")
     ("l" . "request log of the lead here")
@@ -422,7 +425,7 @@ workspace's list them, unless ALL."
      ("n / p" "Next / previous" "item")
      ("TAB" "Cycle" "folded, children, everything"))
     ("Manage"
-     ("g" "Refresh" "the whole view")
+     ("gr" "Refresh" "the whole view")
      ("D" "Clear delivered" "every delivered panel"
       "Asks before removing a workspace, checkout or branch it still holds.")
      ("R" "Return checkout" "the checkout switched to a result"

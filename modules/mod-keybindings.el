@@ -31,7 +31,6 @@
   :config
   (require '+window)
   (require '+edit-cmds)
-  (autoload 'agent-shell-switch-buffer "agent-shell")
 
   (general-define-key
    :states '(normal motion insert)
@@ -40,7 +39,6 @@
    :prefix-command '+leader-key
 
    "SPC" '(execute-extended-command :wk "M-x")
-   "RET" '(gptel-menu :wk "LLM...")
    "." '(agent-shell-toggle :wk "toggle agent shell")
    "!" '(async-shell-command :wk "shell command")
    "|" '(rotate-layout :wk "rotate window layout")
@@ -51,7 +49,6 @@
    "i" '(consult-imenu :wk "imenu")
    "r" #'vertico-repeat
    "u" '(universal-argument :wk "C-u")
-   "x" '(execute-extended-command :wk "M-x")
    "K" 'man
    "T" (list (defun +goto-mode-template-file ()
                (interactive)
@@ -75,7 +72,7 @@
    "/" '(consult-ripgrep :wk "search (rg)")
    "*" (list (defun +consult-ripgrep-symbol ()
                (interactive)
-               (consult-ripgrep nil (format "%s" (symbol-at-point))))
+               (consult-ripgrep nil (thing-at-point 'symbol t)))
              :wk "search (symbol)")
 
    "<tab>" (list (defun +swap-buffers ()
@@ -85,11 +82,13 @@
                  :wk "swap bufs")
 
    "p"  '(nil :wk "project")
-   "p!" '(projectile-run-shell-command-in-root :wk "shell cmd as root")
-   "p&" '(projectile-run-async-shell-command-in-root :wk "async shell cmd as root")
+   "p!" '(projectile-run-shell-command-in-root :wk "shell cmd from prj root")
+   "p&" '(projectile-run-async-shell-command-in-root
+          :wk "async shell cmd from prj root")
    "pa" '(+agent-shell-project :wk "agent shell")
    "pA" '(+agent-shell-in-project :wk "agent shell (other project)")
    "pI" '(projectile-invalidate-cache :wk "invalidate cache")
+   "pR" '(+project-files-refresh :wk "refresh file snapshot")
    "pc" '(projectile-compile-project :wk "compile project")
    "pC" '(projectile-cleanup-known-projects :wk "cleanup known projects")
    "pr" '(projectile-replace :wk "replace (project)")
@@ -135,6 +134,7 @@
    "ar" (general-predicate-dispatch 'profiler-start
           (and (featurep 'profiler) (profiler-running-p)) #'+profiler-stop-and-report)
    "aS" '(+dotfiles-switch :wk "switch dotfiles")
+   "aP" '(+profile-next-command :wk "profile next command")
 
    "ap"  '(nil :wk "elpaca")
    "app" #'elpaca-manager
@@ -146,7 +146,6 @@
 
    "b"  '(nil :wk "buffers")
    "ba" '(mark-whole-buffer :wk "select buffer")
-   "bb" '(bury-buffer :wk "bury")
    "bd" '(bury-buffer :wk "bury")
    "bD" '(kill-current-buffer :wk "kill")
    "bl" '(ibuffer :wk "list")
@@ -164,7 +163,6 @@
    "fs" '(save-buffer :wk "save")
    "fS" '(save-some-buffers :wk "save some")
    "fR" '(rename-visited-file :wk "rename")
-   "fr" '(recentf :wk "recent")
    "fw" '(write-file :wk "write copy")
    "fo" '(find-sibling-file :wk "other file")
 
@@ -203,7 +201,7 @@
 
    "c"  '(nil :wk "code/comments")
    "cm" '(xref-find-references :wk "find refs")
-   "cr" '(comment-dwim :wk "comment (dwim)")
+   "cf" '(apheleia-format-buffer :wk "format buffer")
    "cd" '(eglot-find-type-definition :wk "find type def")
    "cc" '(eglot-find-declaration :wk "find decl")
    "ci" '(eglot-find-implementation :wk "find impl")
@@ -241,15 +239,12 @@
                                        (project-current nil "~/.config/nix-configuration")))
               :wk "nix config file...")
 
-   "L" '(gptel-menu :wk "LLM menu")
-   "l" '(nil :wk "LLMs")
-   "la" '(gptel-add :wk "add/remove from context")
-   "lf" '(gptel-add-file :wk "add file to context")
-   "ls" '(gptel-send :wk "send")
-   "l?" '(gptel-menu :wk "menu")
-   "lb" '(agent-shell-switch-buffer :wk "switch agent shell")
-   "ll" '(gptel :wk "open chat")
-   "lw" '(gptel-rewrite :wk "rewrite")
+   "l" '(nil :wk "agent shell")
+   "lb" '(agent-shell-switch-buffer :wk "switch shell")
+   "ll" '(+agent-shell-plans :wk "plans")
+   "lp" '(+agent-shell-pstack-panels :wk "panels")
+   "lg" '(+agent-shell-egress-summary :wk "egress summary")
+   "lt" '(+agent-shell-pstack-arena-trace :wk "trace command")
 
    "o"  '(nil :wk "org")
    "oa" (list (defun +org-agenda-dwim ()
@@ -307,6 +302,7 @@
    "en" '(next-error :wk "next error")
    "ep" '(previous-error :wk "prev error")
 
+   "k" '(nil :wk "kill ring")
    "kr" '(consult-yank-pop :wk "kill-ring")
 
    "q" '(nil :wk "quit")
@@ -321,6 +317,7 @@
                                    (thing-at-point 'symbol t))))
                   (consult-line selection)))
               :wk "search symbol in file")
+   "sj" '(avy-goto-char-timer :wk "jump to text")
    "sp" (list (defun +symbol-in-project ()
                 "Search for occurrences of the symbol or sub-string at point in the project."
                 (interactive)
@@ -348,7 +345,6 @@
    "w-" '(+split-window-vertically-dwim :wk "vsplit")
    "w/" '(+split-window-horizontally-dwim :wk "hsplit")
    "w="  '(balance-windows :wk "balance")
-   "wd" '(delete-window :wk "delete")
    "wo"  '(+delete-nondedicated-windows :wk "delete others")
    "wO"  '(delete-other-windows :wk "delete (+dedicated)")
    "wh" '(windmove-left :wk "move left")

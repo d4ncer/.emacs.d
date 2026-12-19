@@ -276,7 +276,7 @@ use their file modification time.  Invalid records are counted and skipped."
 (defvar +agent-shell-egress-summary-mode-map
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map special-mode-map)
-    (define-key map (kbd "g") #'+agent-shell-egress-summary--refresh)
+    (define-key map (kbd "g") #'revert-buffer)
     (define-key map (kbd "e") #'+agent-shell-egress-summary-export)
     map))
 

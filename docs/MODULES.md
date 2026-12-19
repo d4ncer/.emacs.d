@@ -35,7 +35,7 @@ The authoritative order is the sequence of requires in `init.el`.
 | mod-ui | Batppuccin, fonts and frame appearance, ligatures, Pulsar and mode lines |
 | mod-windows | Display rules, side windows and layout policy |
 | mod-editor | Reverting, structural editing, file history, spelling and highlighting |
-| mod-nav | Avy, custom actions and Ace Window |
+| mod-nav | Avy and custom jump actions |
 | mod-project | Projectile and the local asynchronous file finder |
 | mod-git | Magit, Transient, remote links and revision browsing |
 | mod-lsp | Native tree-sitter policy, grammar pins, Eglot, Flymake and snippets |
@@ -43,7 +43,7 @@ The authoritative order is the sequence of requires in `init.el`.
 | mod-debug | Elisp debugger bindings and profiling commands |
 | mod-dired | Dired, editable listings and cached directory mode line |
 | mod-eshell | Eshell and custom shell commands |
-| mod-ai | gptel, agent-shell, notifications, diagram rendering and project bindings |
+| mod-ai | agent-shell, notifications, diagram rendering and project bindings |
 | mod-languages | Major modes, language server selection and sibling rules |
 | mod-org | Org, agenda, Vulpea, journal, sidebar and citation integration |
 | mod-misc | Folding, parentheses, mode line visibility and breadcrumbs |
@@ -55,6 +55,11 @@ The authoritative order is the sequence of requires in `init.el`.
 
 - `use-package-always-defer` is enabled. Commands, mode hooks, file associations,
   and `:after-call` provide activation triggers.
+- Declare commands in the library that defines them, before any `:after`
+  dependency that the command itself must start. Bindings shared across
+  packages use General's `:no-autoload t` to avoid inferring the wrong owner.
+  The finder loads Projectile on first use. Opening Plans does not require a
+  running agent, and its view installs its own keys when loaded.
 - `use-package-hook-name-suffix` is nil: hook declarations use complete names.
 - `:after` specifies ordering. Integrations that should load when their parent
   loads also use `:demand t`.

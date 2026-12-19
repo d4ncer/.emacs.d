@@ -41,7 +41,6 @@
                                              "straight/repos"
                                              "target"))
   :config
-  (autoload 'magit-status "magit")
   (defun +switch-project-action ()
     (let ((project-root (projectile-acquire-root)))
       (if (file-exists-p (expand-file-name ".git" project-root))
@@ -51,9 +50,7 @@
 
 (use-package +project-files
   :ensure nil
-  :after projectile
   :commands (+project-find-file +project-find-file-fast +project-files-refresh)
-  :demand t
   :config
   (+project-files-setup))
 

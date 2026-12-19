@@ -39,117 +39,111 @@
 ;; these buffers.
 
 (setq display-buffer-alist
-      (cl-labels ((mode-active-p (mode)
-                    (cl-assert (symbolp mode))
-                    (lambda (buf _action)
-                      (with-current-buffer buf
-                        (and (boundp mode) (eval mode))))))
-        (append
+      (append
 
-         ;; Top side - wide-screen, modal contexts
+       ;; Top side - wide-screen, modal contexts
 
-         (cl-labels ((top (pred &rest overrides)
-                       (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
-                                    ,@overrides
-                                    (dedicated . t)
-                                    (window-height . 0.2)
-                                    (side . top)
-                                    (slot . 0)))))
-           (list
-            (top '(derived-mode . debugger-mode))
-            (top (rx bos "CAPTURE-") '(window-height . 0.6))))
+       (cl-labels ((top (pred &rest overrides)
+                     (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
+                                  ,@overrides
+                                  (dedicated . t)
+                                  (window-height . 0.2)
+                                  (side . top)
+                                  (slot . 0)))))
+         (list
+          (top '(derived-mode . debugger-mode))
+          (top (rx bos "CAPTURE-") '(window-height . 0.6))))
 
-         ;; Left side - Search results, debugger ancillary buffers. Generally,
-         ;; things that define a temporary context change.
+       ;; Left side - Search results, debugger ancillary buffers. Generally,
+       ;; things that define a temporary context change.
 
-         (cl-labels ((left (pred &rest overrides)
-                       (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
-                                    ,@overrides
-                                    (dedicated . t)
-                                    (side . left)
-                                    (slot . 0)))))
-           (list
-            (left (rx bos "*Debugger-record*" eos)
-                  '(slot . 1)
-                  '(window-height . 0.3))
+       (cl-labels ((left (pred &rest overrides)
+                     (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
+                                  ,@overrides
+                                  (dedicated . t)
+                                  (side . left)
+                                  (slot . 0)))))
+         (list
+          (left (rx bos "*Debugger-record*" eos)
+                '(slot . 1)
+                '(window-height . 0.3))
 
-            ;; Search results
-            (left `(or
-                    (derived-mode . grep-mode)
-                    (derived-mode . embark-collect-mode)
-                    ,(rx bos "*Embark Export: ")
-                    )
-                  '(window-width 80))))
+          ;; Search results
+          (left `(or
+                  (derived-mode . grep-mode)
+                  (derived-mode . embark-collect-mode)
+                  ,(rx bos "*Embark Export: ")
+                  )
+                '(window-width 80))))
 
-         ;; Right side - documentation, reference buffers & command outputs.
+       ;; Right side - documentation, reference buffers & command outputs.
 
-         (cl-labels ((right (pred &rest overrides)
-                       (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
-                                    ,@overrides
-                                    (dedicated . t)
-                                    (side . right)
-                                    (slot . 0)))))
-           (list
-            (right `(or
-                     ;; shell output
-                     ,(rx bos "*shell command output*" eos)
-                     ,(rx bos "*Org babel results*" eos)
-                     ,(rx bos "*async shell command*" eos)))
+       (cl-labels ((right (pred &rest overrides)
+                     (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
+                                  ,@overrides
+                                  (dedicated . t)
+                                  (side . right)
+                                  (slot . 0)))))
+         (list
+          (right `(or
+                   ;; shell output
+                   ,(rx bos "*shell command output*" eos)
+                   ,(rx bos "*Org babel results*" eos)
+                   ,(rx bos "*async shell command*" eos)))
 
-            (right `(or
-                     ;; Help buffers
-                     ,(mode-active-p 'gptel-mode)
-                     (derived-mode . rfc-mode)
-                     (derived-mode . help-mode)
-                     (derived-mode . helpful-mode)
-                     (derived-mode . Man-mode)
-                     (derived-mode . woman-mode)
+          (right `(or
+                   ;; Help buffers
+                   (derived-mode . rfc-mode)
+                   (derived-mode . help-mode)
+                   (derived-mode . helpful-mode)
+                   (derived-mode . Man-mode)
+                   (derived-mode . woman-mode)
 
-                     ;; eldoc
-                     ,(rx bos "*eldoc*" eos))
-                   '(window-width . 80))))
+                   ;; eldoc
+                   ,(rx bos "*eldoc*" eos))
+                 '(window-width . 80))))
 
 
-         ;; Bottom - Prompts, warnings, errors, compilation buffers.
+       ;; Bottom - Prompts, warnings, errors, compilation buffers.
 
-         (cl-labels ((bottom (pred &rest overrides)
-                       (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
-                                    ,@overrides
-                                    (side . bottom)
-                                    (dedicated . t)
-                                    (slot . 0)))))
-           (list
-            (bottom `(or
-                      ;; REPLs
-                      (derived-mode . inferior-emacs-lisp-mode)
-                      (derived-mode . inf-elixir-mode)
+       (cl-labels ((bottom (pred &rest overrides)
+                     (cons pred `((display-buffer-reuse-window display-buffer-in-side-window)
+                                  ,@overrides
+                                  (side . bottom)
+                                  (dedicated . t)
+                                  (slot . 0)))))
+         (list
+          (bottom `(or
+                    ;; REPLs
+                    (derived-mode . inferior-emacs-lisp-mode)
+                    (derived-mode . inf-elixir-mode)
 
-                      ;; shells
-                      (derived-mode . mistty-mode)
-                      (derived-mode . eshell-mode)
+                    ;; shells
+                    (derived-mode . mistty-mode)
+                    (derived-mode . eshell-mode)
 
-                      ;; compilation
-                      (derived-mode . compilation-mode)
+                    ;; compilation
+                    (derived-mode . compilation-mode)
 
-                      ;; org-mode popups
-                      ,(rx bos "*calendar*" eos)
-                      ,(rx bos " *Agenda Commands*" eos)
-                      ,(rx bos "*Org Select*" eos)
-                      ,(rx bos "*Org Note*" eos)
-                      ,(rx bos "*Org-Babel Error Output*" eos)
+                    ;; org-mode popups
+                    ,(rx bos "*calendar*" eos)
+                    ,(rx bos " *Agenda Commands*" eos)
+                    ,(rx bos "*Org Select*" eos)
+                    ,(rx bos "*Org Note*" eos)
+                    ,(rx bos "*Org-Babel Error Output*" eos)
 
-                      ;; misc
-                      (derived-mode . ert-simple-view-mode)))))
+                    ;; misc
+                    (derived-mode . ert-simple-view-mode)))))
 
-         ;; Buffers that should never pop up.
+       ;; Buffers that should never pop up.
 
-         (cl-labels ((suppress (pred)
-                       (cons pred
-                             `((display-buffer-no-window)
-                               (allow-no-window . t)))))
-           (list
-            (suppress `(or ,(rx bos "*warnings*" eos)
-                           ,(rx bos "*async-native-compile-Log*" eos))))))))
+       (cl-labels ((suppress (pred)
+                     (cons pred
+                           `((display-buffer-no-window)
+                             (allow-no-window . t)))))
+         (list
+          (suppress `(or ,(rx bos "*warnings*" eos)
+                         ,(rx bos "*async-native-compile-Log*" eos)))))))
 
 
 ;; Then, customise what display-buffer will do for all buffers not matching the

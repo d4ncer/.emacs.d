@@ -111,10 +111,7 @@
   :custom
   (winner-boring-buffers '("*Completions*" "*Compile-Log*" "*inferior-lisp*"
                            "*Fuzzy Completions*" "*Apropos*" "*Help*" "*cvs*"
-                           "*Buffer List*" "*Ibuffer*" "*esh command on file*"))
-  :config
-  (with-eval-after-load 'evil
-    (keymap-set evil-normal-state-map "C-." #'winner-redo)))
+                           "*Buffer List*" "*Ibuffer*" "*esh command on file*")))
 
 ;;; Whitespace management
 

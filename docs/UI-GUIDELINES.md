@@ -85,7 +85,7 @@ Navigate
   n / p  Next / previous  item
   TAB    Cycle            folded, children, everything
 Manage
-  g      Refresh          the whole view
+  gr     Refresh          the whole view
   D      Clear delivered  every delivered panel
                           Asks before removing a workspace, checkout or branch it still holds.
   R      Return checkout  the checkout switched to a result

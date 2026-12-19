@@ -78,6 +78,8 @@
 
 (use-package eglot
   ;; Emacs' built-in LSP integration.
+  :commands (eglot-find-type-definition eglot-find-declaration
+                                        eglot-find-implementation)
   :custom (eglot-code-action-indications '(eldoc-hint))
   :init
   (defun +toggle-eldoc-buffer ()

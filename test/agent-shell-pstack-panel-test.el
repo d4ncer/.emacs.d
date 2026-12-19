@@ -2886,7 +2886,7 @@ working_directory: \"/repo/\"\nsession_id: \"%s\"\n---" agent session)))
                                  (buffer-substring-no-properties
                                   (oref (car actions) start)
                                   (1+ (oref (car actions) end)))))
-        (dolist (key '("RET" "c" "x" "l" "n / p" "TAB" "g" "D"))
+        (dolist (key '("RET" "c" "x" "l" "n / p" "TAB" "gr" "D"))
           (should (string-match (format "^  %s +[A-Z]" (regexp-quote key))
                                 block))
           (should (eq '+agent-shell-pstack-panels-key
@@ -2923,7 +2923,7 @@ Anywhere:
         (should (eq #'+agent-shell-pstack-panels-cancel (key-binding "c")))
         (should (eq #'+agent-shell-pstack-panels-clean (key-binding "x")))
         (should (eq #'+agent-shell-pstack-panel-log (key-binding "l")))
-        (should (eq #'revert-buffer (key-binding "g")))
+        (should (eq #'revert-buffer (key-binding "gr")))
         (should (eq #'+agent-shell-pstack-panels-clear-delivered
                     (key-binding "D")))
         (should (eq #'magit-section-forward (key-binding "n")))

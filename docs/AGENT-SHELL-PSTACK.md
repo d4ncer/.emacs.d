@@ -776,7 +776,7 @@ The panels view shows where it runs, its branch and its workspace on the
 host. Its member line opens a read-only transcript with `RET`, even after
 it finished: a bounded record of its agent text, tool calls and
 lifecycle notices, fetched by the same polls, which come every five
-seconds while the transcript is shown. `g` there polls now and `q` closes
+seconds while the transcript is shown. `gr` there polls now and `q` closes
 it. It is text, never a shell: nothing there reaches the agent. A
 `Report:` line opens the saved final report.
 
@@ -1027,6 +1027,23 @@ watching.
 
 ## Layer 3: views
 
+In this configuration, `SPC l` (insert: `C-SPC l`) and the normal/motion
+local leader `,` in agent-shell, Plans, Panels, egress, trace and remote
+transcript buffers share these suffixes:
+
+| Action | Global | Local |
+| --- | --- | --- |
+| Switch shell | `SPC l b` | `, b` |
+| List plans | `SPC l l` | `, l` |
+| Show panels | `SPC l p` | `, p` |
+| Summarize egress | `SPC l g` | `, g` |
+| Trace a command | `SPC l t` | `, t` |
+
+In an agent shell, `, s` toggles pstack mode, `, m` refreshes Mermaid
+and `, r` refreshes pstack cards. The existing `C-c p`, `C-c P` and
+`C-c L` also work in insert state. In the egress view, `e` exports and
+`gr` refreshes. `SPC .` toggles agent-shell from anywhere with a leader.
+
 `C-c P` in an agent shell runs `+agent-shell-pstack-panels`, from
 `lisp/+agent-shell-pstack-panels.el`, which loads magit-section when the view
 first opens, and follows `docs/UI-GUIDELINES.md`, whose reference sketch it
@@ -1061,7 +1078,7 @@ an unfinished panel and `x` cleans up a finished arena or delegate, with
 its review refs. `D`
 forgets every finished panel whose follow-up was delivered; panels still
 holding a workspace, checkout or branch record are listed in one question,
-then cleaned as `x` would and forgotten, or kept. Reports stay on disk. `g`
+then cleaned as `x` would and forgotten, or kept. Reports stay on disk. `gr`
 redraws, as every panel change does, keeping each window on its section
 and column and keeping what was folded. The decision trail is planned.
 
@@ -1126,12 +1143,12 @@ the paragraph that starts `Summary:` (`#+summary:` in Org), else the first
 paragraph that is not a heading, table, list, code or a line such as
 `Status: draft`. Every render runs at most one `git log` per document, and
 reuses a document's details while its modification time and its
-repository's HEAD reflog are unchanged; `g` rereads every document. There
+repository's HEAD reflog are unchanged; `gr` rereads every document. There
 are no file watchers.
 
 `RET` visits the shell or document. `TAB` cycles the section at point as
 Magit does: folded, then open with its children folded, then everything
-open. `n` and `p` move between sections, `g` refreshes, `q` quits, and `?`
+open. `n` and `p` move between sections, `gr` refreshes, `q` quits, and `?`
 lists the keys at point. Redraws keep point, window positions, and folds.
 ACP plan updates replace the shell's stored plan and debounce redraws. Killing a shell forgets its plan. Over ACP neither agent has
 a plan tool by default, so neither sends plans. `modules/mod-ai.el` turns
