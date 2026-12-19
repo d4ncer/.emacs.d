@@ -55,8 +55,8 @@
                             "M-p" #'flymake-goto-prev-error))
 
 (use-package posframe :ensure t
-  ;; Child-frame library, used by `+flymake-posframe'.
-  :defer t)
+  :defer t
+  :autoload posframe-show)
 
 (use-package +flymake-posframe
   ;; Local replacement for the unmaintained `flymake-posframe', which called the

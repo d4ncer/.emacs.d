@@ -225,8 +225,8 @@
              bazel-find-build-file
              bazel-find-workspace-file
              bazel-find-module-file
-             bazel-show-consuming-target
-             bazel-find-project)
+             bazel-show-consuming-target)
+  :autoload bazel-find-project
   :preface
   (defun +bazel-find-project (directory)
     "Return the Bazel project for DIRECTORY, if it is inside a workspace.

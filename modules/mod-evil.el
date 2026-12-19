@@ -236,10 +236,7 @@ BEG and END are the bounds of the active region."
 (use-package iedit :ensure t)
 
 (use-package evil-iedit-state :ensure t
-  :after evil
-  :commands (evil-iedit-state evil-iedit-state/iedit-mode)
-  :init
-  (require 'iedit))
+  :commands (evil-iedit-state evil-iedit-state/iedit-mode))
 
 (use-package expand-region :ensure t
   :custom

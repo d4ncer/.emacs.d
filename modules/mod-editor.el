@@ -292,10 +292,7 @@
                              org-footnote org-tag org-modern-tag org-verbatim)))
 
 (use-package flyspell-correct :ensure t
-  ;; Provides a nicer command for working with spelling corrections.
-  :after spell-fu
-  :general
-  (:states 'normal "z SPC" #'flyspell-correct-at-point))
+  :general (:states 'normal "z SPC" #'flyspell-correct-at-point))
 
 ;;; Code highlighting
 

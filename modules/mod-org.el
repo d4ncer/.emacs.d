@@ -297,7 +297,8 @@ not git status, visual pulsing, treesit grammars, or direnv."
 
 (use-package vulpea
   :ensure t
-  :commands (vulpea-find vulpea-insert vulpea-buffer-tags-get
+  :autoload vulpea-buffer-tags-get
+  :commands (vulpea-find vulpea-insert
                          vulpea-buffer-tags-add vulpea-buffer-tags-remove
                          vulpea-db-sync-full-scan)
   :custom
@@ -309,7 +310,6 @@ not git status, visual pulsing, treesit grammars, or direnv."
 
 (use-package vulpea-journal
   :ensure t
-  :after vulpea
   :commands (vulpea-journal-today vulpea-journal-date
                                   vulpea-journal-next vulpea-journal-previous)
   :custom
